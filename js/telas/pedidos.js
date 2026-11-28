@@ -1,6 +1,6 @@
 // Pedidos: lista por etapa e detalhe da ficha.
 import { db, listar, obter, atualizar, excluir, restaurar, ConflitoError } from '../db.js';
-import { ETAPAS, NOMES_ETAPA, saldoAberto, calcularFicha, calcularItem, orcamentoVencido, adesivoParaProducao } from '../calc.js';
+import { ETAPAS, NOMES_ETAPA, saldoAberto, calcularFicha, calcularItem, orcamentoVencido, adesivoParaProducao, posvendaSituacao } from '../calc.js';
 import { moeda, data, soDigitos, hojeISO } from '../formato.js';
 import { mensagem, linkWa, detalheItem } from '../whatsapp.js';
 import { esc, avisar, confirmar, titulo, ICONE } from '../ui.js';
@@ -122,9 +122,15 @@ export async function montarDetalhe(el, id, vivo) {
     ficha.etapa === 'orcamento' && wpp('orcamento', 'Enviar orçamento'),
     ['arte', 'aprovacao'].includes(ficha.etapa) && wpp('arte', 'Pedir aprovação da arte'),
     ficha.etapa === 'pronto' && wpp('pronto', 'Avisar que está pronto'),
-    ficha.etapa === 'entregue' && wpp('avaliacao', 'Pedir avaliação no Google'),
+    ficha.etapa === 'entregue' && wpp('avaliacao', 'Pedir avaliação no Google').replace('<a ', '<a data-avaliacao '),
     falta > 0 && !['orcamento', 'cancelado'].includes(ficha.etapa) && wpp('cobranca', 'Cobrar')
   ].filter(Boolean).join('');
+
+  const pv = posvendaSituacao(ficha, cfg);
+  const quando = iso => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às') : '';
+  const avisoPv = !pv ? '' : pv.tipo === 'enviado' ? `<p class="sub" style="margin-top:8px">🤖 Robô de pós-venda: mensagem enviada ${esc(quando(pv.quando))}.</p>`
+    : pv.tipo === 'falhou' ? `<p class="aviso" style="margin-top:8px">🤖 O robô de pós-venda não conseguiu mandar: ${esc(pv.motivo)}. Use o botão "Pedir avaliação no Google".</p>`
+    : `<p class="sub" style="margin-top:8px">🤖 O robô de pós-venda manda a mensagem sozinho ${pv.quando ? `a partir de ${esc(quando(pv.quando))}` : `${pv.horas} h depois`} (só das 10h às 20h). Se você mandar pelo botão abaixo, o robô não manda.</p>`;
 
   el.innerHTML = `
     ${excluido ? `<div class="aviso">Este pedido está na lixeira. <button class="btn btn-peq" id="pd-restaurar" style="margin-left:8px">Restaurar</button></div>` : ''}
@@ -147,6 +153,7 @@ export async function montarDetalhe(el, id, vivo) {
           ${idx < ETAPAS.length - 1 ? `<button class="btn btn-primario" data-etapa="${ETAPAS[idx + 1]}">Avançar para ${NOMES_ETAPA[ETAPAS[idx + 1]]} ▶</button>` : ''}`}
       </div>`}
       ${botoesWpp ? `<div class="botoes">${botoesWpp}</div>` : ''}
+      ${avisoPv}
     </section>
 
     <section class="cartao">
@@ -219,6 +226,10 @@ export async function montarDetalhe(el, id, vivo) {
     try { await excluir('pagamentos', b.dataset.excluirPag); avisar('Pagamento excluído'); recarregar(); }
     catch (err) { avisar(err.message, 'erro'); }
   }));
+  // mandou a avaliação pelo botão: o robô de pós-venda não manda de novo
+  el.querySelector('[data-avaliacao]')?.addEventListener('click', () => {
+    if (pv?.tipo === 'agendado') atualizar('fichas', ficha.id, { posvenda_status: 'manual' }).catch(() => {});
+  });
   el.querySelector('#pd-pdf').addEventListener('click', async e => {
     e.target.disabled = true;
     try { await pdfOrcamento(ficha, c, cfg); } catch (err) { avisar(err.message, 'erro'); }

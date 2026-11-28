@@ -138,3 +138,19 @@ begin
 end $$;
 drop trigger if exists t_fic_pedido on fichas;
 create trigger t_fic_pedido before insert or update of etapa on fichas for each row execute function marca_pedido();
+
+-- 28/11/2026: robô de pós-venda (função posvenda-robo, chamada pelo pg_cron a cada 15 min).
+-- posvenda_status: null = ainda vai mandar | enviando | enviado | manual (mandou pelo botão) | sem_whatsapp | erro: ... | antes_do_robo
+alter table fichas add column if not exists posvenda_status text;
+alter table fichas add column if not exists posvenda_em timestamptz;
+update fichas set posvenda_status = 'antes_do_robo' where etapa = 'entregue' and posvenda_status is null;
+-- chave que só o banco e a função conhecem (RLS ligado e sem política: o app não lê)
+create table if not exists robo_chave (chave text not null);
+alter table robo_chave enable row level security;
+insert into robo_chave (chave) select encode(gen_random_bytes(24), 'hex') where not exists (select 1 from robo_chave);
+select cron.schedule('posvenda-robo', '*/15 * * * *', $$
+  select net.http_post(
+    url := 'https://arbebltdznrmgnqchctw.supabase.co/functions/v1/posvenda-robo',
+    headers := jsonb_build_object('x-robo-chave', (select chave from public.robo_chave limit 1), 'Content-Type', 'application/json'),
+    body := '{}'::jsonb, timeout_milliseconds := 30000);
+$$);

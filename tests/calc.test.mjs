@@ -86,3 +86,20 @@ import { adesivoParaProducao } from '../js/calc.js';
   assert.equal(adesivoParaProducao(f('arte', 10, [{ nome: 'Cartão de visita' }]), 3, agora), false);
   assert.equal(adesivoParaProducao(f('arte', 4, [{ nome: 'ADESIVO redondo' }]), 3, agora), true);
 }
+
+// robô de pós-venda
+import { posvendaSituacao } from '../js/calc.js';
+test('pós-venda: agendado X horas depois do Entregue', () => {
+  const s = posvendaSituacao({ etapa: 'entregue', etapa_em: '2026-11-28T13:00:00Z' }, { horas_posvenda: 3 });
+  assert.equal(s.tipo, 'agendado');
+  assert.equal(s.quando, '2026-11-28T16:00:00.000Z');
+});
+test('pós-venda: enviado, falhou, antigo, desligado e fora do Entregue', () => {
+  assert.equal(posvendaSituacao({ etapa: 'entregue', posvenda_status: 'enviado', posvenda_em: 'x' }).tipo, 'enviado');
+  assert.equal(posvendaSituacao({ etapa: 'entregue', posvenda_status: 'sem_whatsapp' }).tipo, 'falhou');
+  assert.equal(posvendaSituacao({ etapa: 'entregue', posvenda_status: 'erro: número inválido' }).motivo, 'número inválido');
+  assert.equal(posvendaSituacao({ etapa: 'entregue', posvenda_status: 'antes_do_robo' }), null);
+  assert.equal(posvendaSituacao({ etapa: 'entregue', posvenda_status: 'manual' }), null);
+  assert.equal(posvendaSituacao({ etapa: 'entregue', etapa_em: '2026-11-28T13:00:00Z' }, { posvenda_ativo: false }), null);
+  assert.equal(posvendaSituacao({ etapa: 'pronto' }), null);
+});

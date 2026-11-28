@@ -110,3 +110,17 @@ export function adesivoParaProducao(f, dias = DIAS_ADESIVO, agora = Date.now()) 
   const desde = Date.parse(f.pedido_em || f.etapa_em || f.criado_em);
   return !isNaN(desde) && agora - desde >= (Number(dias) || DIAS_ADESIVO) * 864e5;
 }
+
+// Robô de pós-venda (supabase/functions/posvenda-robo): o que mostrar no pedido Entregue.
+// Devolve { tipo: 'agendado' | 'enviado' | 'falhou', quando?, motivo? } ou null quando não há o que mostrar.
+export function posvendaSituacao(f, cfg = {}) {
+  if (!f || f.etapa !== 'entregue' || f.excluido_em) return null;
+  const st = f.posvenda_status || '';
+  if (st === 'enviado') return { tipo: 'enviado', quando: f.posvenda_em };
+  if (st === 'sem_whatsapp') return { tipo: 'falhou', motivo: 'cliente sem WhatsApp no cadastro' };
+  if (st.startsWith('erro')) return { tipo: 'falhou', motivo: st.replace(/^erro:\s*/, '') || 'o WhatsApp recusou' };
+  if (st || cfg.posvenda_ativo === false) return null; // antes_do_robo, manual, enviando
+  const horas = Math.min(72, Math.max(1, Number(cfg.horas_posvenda) || 3));
+  const desde = Date.parse(f.etapa_em);
+  return { tipo: 'agendado', quando: Number.isNaN(desde) ? null : new Date(desde + horas * 3600e3).toISOString(), horas };
+}

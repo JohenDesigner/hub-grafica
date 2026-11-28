@@ -1,0 +1,122 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+// Robô de pós-venda: algumas horas depois do pedido virar "Entregue", manda sozinho pelo número
+// oficial do hub uma mensagem (modelo aprovado pela Meta) agradecendo, perguntando se ficou tudo
+// certo e pedindo avaliação no Google. Quem chama é o agendador do banco (pg_cron) a cada 15 min.
+const DONO = "50410c1d-9121-4a7e-8daf-21ebc6d8157b";
+const PHONE_ID = "1342422592294781";
+const WABA_ID = "1914822466350633";
+const G = "https://graph.facebook.com/v25.0";
+const MODELO = "posvenda_avaliacao";
+const LINK_AVALIACAO = "https://g.page/r/CWKTHinBP02gEAE/review";
+const HORA_INICIO = 10, HORA_FIM = 20; // só manda das 10h às 20h (horário de Brasília)
+
+const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const json = (d: unknown, status = 200) => Response.json(d, { status });
+const meta = (caminho: string, init: RequestInit = {}) =>
+  fetch(`${G}/${caminho}`, { ...init, headers: { Authorization: `Bearer ${Deno.env.get("WHATSAPP_TOKEN")}`, "Content-Type": "application/json" } })
+    .then(async (r) => ({ ok: r.ok, status: r.status, d: await r.json() }));
+
+export function horaBrasilia(agora = new Date()) {
+  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", hour12: false }).format(agora)) % 24;
+}
+export function telefone(cad: string) {
+  let n = String(cad || "").replace(/\D/g, "");
+  if (!n) return "";
+  if (!n.startsWith("55") || n.length < 12) n = "55" + n;
+  return n.length >= 12 && n.length <= 13 ? n : "";
+}
+const primeiroNome = (nome: string) => (String(nome || "").trim().split(/\s+/)[0] || "tudo bem").replace(/^./, (c) => c.toUpperCase());
+
+const TEXTO_MODELO = "Oi, {{1}}! Aqui é da Johen Arte Gráfica. 💛\n\nSeu pedido nº {{2}} foi entregue e queremos saber: ficou tudo certo? Se precisar de qualquer ajuste, é só responder esta mensagem.\n\nSe você gostou, pode contar no Google como foi a sua experiência? Leva menos de 1 minuto e ajuda muito a gente. ⭐";
+
+async function rodar() {
+  const { data: c } = await sb.from("configuracoes").select("dados").eq("user_id", DONO).maybeSingle();
+  const cfg = c?.dados || {};
+  if (cfg.posvenda_ativo === false) return { pulou: "desligado" };
+  const hora = horaBrasilia();
+  if (hora < HORA_INICIO || hora >= HORA_FIM) return { pulou: "fora do horário", hora };
+  const horas = Math.min(72, Math.max(1, Number(cfg.horas_posvenda) || 3));
+  const limite = new Date(Date.now() - horas * 3600e3).toISOString();
+
+  const { data: fichas, error } = await sb.from("fichas").select("id, numero, cliente_id, clientes(nome, whatsapp)")
+    .eq("user_id", DONO).eq("etapa", "entregue").is("posvenda_status", null).is("excluido_em", null)
+    .lte("etapa_em", limite).order("etapa_em").limit(20);
+  if (error) return { erro: error.message };
+
+  const feitos: unknown[] = [];
+  for (const f of fichas || []) {
+    // reserva a ficha antes de mandar, pra nunca mandar duas vezes
+    const { data: pego } = await sb.from("fichas").update({ posvenda_status: "enviando" })
+      .eq("id", f.id).is("posvenda_status", null).select("id");
+    if (!pego?.length) continue;
+    const cli: any = f.clientes || {};
+    const para = telefone(cli.whatsapp);
+    if (!para) {
+      await sb.from("fichas").update({ posvenda_status: "sem_whatsapp", posvenda_em: new Date().toISOString() }).eq("id", f.id);
+      feitos.push({ numero: f.numero, status: "sem_whatsapp" });
+      continue;
+    }
+    const nome = primeiroNome(cli.nome);
+    const r = await meta(`${PHONE_ID}/messages`, {
+      method: "POST",
+      body: JSON.stringify({
+        messaging_product: "whatsapp", to: para, type: "template",
+        template: { name: MODELO, language: { code: "pt_BR" }, components: [{ type: "body", parameters: [{ type: "text", text: nome }, { type: "text", text: String(f.numero ?? "") }] }] },
+      }),
+    });
+    if (!r.ok) {
+      const cod = Number(r.d?.error?.code);
+      // modelo ainda não aprovado/pausado, limite ou falha passageira: devolve pra fila e tenta na próxima rodada
+      if ([132001, 132015, 132016, 130429, 131048, 131056, 4, 80007].includes(cod) || r.d?.error?.is_transient || r.status >= 500) {
+        await sb.from("fichas").update({ posvenda_status: null }).eq("id", f.id);
+        return { esperando: true, cod, msg: r.d?.error?.message, feitos };
+      }
+      const msg = String(r.d?.error?.error_user_msg || r.d?.error?.message || "recusado").slice(0, 180);
+      await sb.from("fichas").update({ posvenda_status: "erro: " + msg, posvenda_em: new Date().toISOString() }).eq("id", f.id);
+      feitos.push({ numero: f.numero, status: "erro", msg });
+      continue;
+    }
+    const texto = TEXTO_MODELO.replace("{{1}}", nome).replace("{{2}}", String(f.numero ?? "")) + "\n\n[Avaliar no Google] " + LINK_AVALIACAO;
+    await sb.from("whatsapp_mensagens").insert({
+      user_id: DONO, wa_msg_id: r.d.messages?.[0]?.id ?? null, direcao: "enviada", telefone: para, tipo: "posvenda", texto,
+      cliente_id: f.cliente_id, ficha_id: f.id, status: "sent", lida: true,
+    });
+    await sb.from("fichas").update({ posvenda_status: "enviado", posvenda_em: new Date().toISOString() }).eq("id", f.id);
+    feitos.push({ numero: f.numero, status: "enviado" });
+  }
+  return { ok: true, horas, feitos };
+}
+
+Deno.serve(async (req) => {
+  // só o agendador do banco (ou quem tem a chave guardada no banco) pode chamar
+  const { data: k } = await sb.from("robo_chave").select("chave").limit(1).maybeSingle();
+  if (!k?.chave || req.headers.get("x-robo-chave") !== k.chave) return json({ erro: "Sem permissao" }, 403);
+  const acao = new URL(req.url).searchParams.get("acao") || "rodar";
+  try {
+    if (acao === "status") {
+      const [num, modelos] = await Promise.all([
+        meta(`${PHONE_ID}?fields=display_phone_number,verified_name,name_status,status,quality_rating,messaging_limit_tier`),
+        meta(`${WABA_ID}/message_templates?fields=name,status,category,language,rejected_reason&limit=50`),
+      ]);
+      return json({ numero: num.d, modelos: modelos.d });
+    }
+    if (acao === "criar_modelo") {
+      const r = await meta(`${WABA_ID}/message_templates`, {
+        method: "POST",
+        body: JSON.stringify({
+          name: MODELO, language: "pt_BR", category: "MARKETING",
+          components: [
+            { type: "BODY", text: TEXTO_MODELO, example: { body_text: [["Maria", "123"]] } },
+            { type: "BUTTONS", buttons: [{ type: "URL", text: "Avaliar no Google", url: LINK_AVALIACAO }] },
+          ],
+        }),
+      });
+      return json(r);
+    }
+    return json(await rodar());
+  } catch (e) {
+    console.error(e);
+    return json({ erro: String(e) }, 500);
+  }
+});
