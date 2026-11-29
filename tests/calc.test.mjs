@@ -139,3 +139,13 @@ test('pedido postado (com rastreio) sai do "para despachar"', () => {
   const obs = 'Entrega: Correios PAC\nEndereço: Rua A, 1 (CEP 01310-100)';
   assert.equal(paraDespachar({ etapa: 'pronto', observacoes: obs, rastreio: 'AB123456789BR' }), false);
 });
+
+// aviso da chave do Melhor Envio
+import { chaveFreteVencendo } from '../js/calc.js';
+test('chave do frete: avisa 30 dias antes e depois de vencida', () => {
+  assert.equal(chaveFreteVencendo('2027-11-29', '2027-09-01'), null);
+  assert.equal(chaveFreteVencendo('2027-11-29', '2027-10-30'), 30);
+  assert.equal(chaveFreteVencendo('2027-11-29', '2027-11-28'), 1);
+  assert.equal(chaveFreteVencendo('2027-11-29', '2027-12-01'), -2);
+  assert.equal(chaveFreteVencendo('', '2027-12-01'), null);
+});

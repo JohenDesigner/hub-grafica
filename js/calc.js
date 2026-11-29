@@ -151,3 +151,11 @@ export function limparRastreio(v) {
 export const ehCodigoCorreios = t => /^[A-Z]{2}\d{9}[A-Z]{2}$/.test(String(t || ''));
 // página onde o cliente acompanha a entrega (o Melhor Rastreio é do Melhor Envio e aceita Correios e transportadoras)
 export const linkRastreio = t => t ? `https://www.melhorrastreio.com.br/rastreio/${encodeURIComponent(t)}` : '';
+
+// Chave do Melhor Envio (frete automático do site): avisa a partir de 30 dias antes de vencer.
+// Devolve quantos dias faltam (negativo = já venceu) ou null quando ainda está longe / sem data.
+export function chaveFreteVencendo(validade, hoje = new Date().toISOString().slice(0, 10), antes = 30) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(validade || '')) return null;
+  const dias = Math.round((Date.parse(validade + 'T12:00:00Z') - Date.parse(hoje + 'T12:00:00Z')) / 864e5);
+  return dias <= antes ? dias : null;
+}

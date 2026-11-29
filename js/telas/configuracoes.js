@@ -18,6 +18,7 @@ export const PADRAO_CFG = {
   dias_adesivo: 3,   // adesivo vai pra produção X dias depois de virar pedido, mesmo sem aprovação da arte
   posvenda_ativo: true, // robô de pós-venda manda mensagem sozinho depois do Entregue
   horas_posvenda: 3,    // quantas horas depois do Entregue
+  validade_chave_frete: '2027-11-29', // token "Johen" do Melhor Envio (frete automático do site), criado em 29/11/2026
   textos: {},
   respostas: null   // respostas prontas das Conversas (null = usa as padrão)
 };
@@ -86,6 +87,9 @@ export async function montar(el) {
       <label class="campo"><span>Validade do orçamento (dias)</span><input name="validade_dias" type="number" min="1" max="90" value="${esc(cfg.validade_dias)}" inputmode="numeric"></label>
       <label class="campo"><span>Adesivos: mandar pra produção depois de quantos dias do pedido</span><input name="dias_adesivo" type="number" min="1" max="60" value="${esc(cfg.dias_adesivo)}" inputmode="numeric"></label>
       <p class="sub">Passado esse prazo, o hub avisa pra mandar o adesivo pra produção, mesmo sem a aprovação da arte.</p>
+      <h3 style="margin-top:20px">Frete do site (Melhor Envio)</h3>
+      <label class="campo"><span>A chave do Melhor Envio vale até</span><input name="validade_chave_frete" type="date" value="${esc(cfg.validade_chave_frete || '')}"></label>
+      <p class="sub">30 dias antes, o Início avisa pra gerar uma chave nova (Melhor Envio › Integrações › Permissões de acesso) e colar na Cloudflare. Sem chave válida, o site para de calcular o frete e passa a combinar pelo WhatsApp.</p>
       <h3 style="margin-top:20px">Robô de pós-venda</h3>
       <label class="campo-linha" style="align-items:center;gap:8px"><input type="checkbox" name="posvenda_ativo" ${cfg.posvenda_ativo !== false ? 'checked' : ''}> <span>Ligado: manda mensagem sozinho depois que o pedido vira Entregue</span></label>
       <label class="campo"><span>Mandar quantas horas depois do Entregue</span><input name="horas_posvenda" type="number" min="1" max="72" value="${esc(cfg.horas_posvenda ?? 3)}" inputmode="numeric"></label>
@@ -138,7 +142,8 @@ export async function montar(el) {
     const dados = { ...anterior, nome: d.nome, cnpj: d.cnpj, whatsapp: d.whatsapp, endereco: d.endereco, instagram: d.instagram,
       pix: d.pix, recebedor: d.recebedor, horario: d.horario, validade_dias: Math.max(1, parseInt(d.validade_dias, 10) || 7),
       dias_adesivo: Math.min(60, Math.max(1, parseInt(d.dias_adesivo, 10) || 3)),
-      posvenda_ativo: !!d.posvenda_ativo, horas_posvenda: Math.min(72, Math.max(1, parseInt(d.horas_posvenda, 10) || 3)), logo, textos };
+      posvenda_ativo: !!d.posvenda_ativo, horas_posvenda: Math.min(72, Math.max(1, parseInt(d.horas_posvenda, 10) || 3)),
+      validade_chave_frete: /^\d{4}-\d{2}-\d{2}$/.test(d.validade_chave_frete || '') ? d.validade_chave_frete : '', logo, textos };
     const btn = e.target.querySelector('[type=submit]'); btn.disabled = true;
     try {
       const u = await usuarioAtual();

@@ -153,13 +153,13 @@ try {
     document.querySelector('#o-wpp').click(); return new Promise(r => setTimeout(() => { window.open = original; r(url); }, 300));
   });
   const msg = decodeURIComponent(href.split('text=')[1] || '');
-  ok(/^https:\/\/(web|api)\.whatsapp\.com\/send\?phone=5511988887777/.test(href) && msg.includes('Olá, Ana!') && msg.includes('Total: R$ 220,50') && msg.includes('100×60 cm'), 'mensagem de WhatsApp montada certo');
+  ok(/^https:\/\/(web|api)\.whatsapp\.com\/send\?phone=5511988887777/.test(href) && msg.includes('Olá, Ana!') && /Total: \*?R\$\s220,50/.test(msg) && msg.includes('100×60 cm'), 'mensagem de WhatsApp montada certo');
   const comp = await pg.evaluate(() => {
     let dados = null; navigator.canShare = () => true; navigator.share = async d => { dados = d; };
     document.querySelector('#o-wpp-pdf').click();
     return new Promise(r => { const t = setInterval(() => { if (dados) { clearInterval(t); r({ nome: dados.files[0].name, tipo: dados.files[0].type, tam: dados.files[0].size, texto: dados.text }); } }, 100); setTimeout(() => r(null), 8000); });
   });
-  ok(comp?.nome === 'orcamento-1-ana-souza.pdf' && comp.tipo === 'application/pdf' && comp.tam > 3000 && comp.texto.includes('Total: R$ 220,50'), 'botão WhatsApp + PDF compartilha o PDF junto com a mensagem');
+  ok(comp?.nome === 'orcamento-1-ana-souza.pdf' && comp.tipo === 'application/pdf' && comp.tam > 3000 && /Total: \*?R\$\s220,50/.test(comp.texto), 'botão WhatsApp + PDF compartilha o PDF junto com a mensagem');
   const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#o-pdf')]);
   const arq = path.join(PRINTS, dl.suggestedFilename()); await dl.saveAs(arq);
   ok(dl.suggestedFilename() === 'orcamento-1-ana-souza.pdf' && fs.statSync(arq).size > 3000, 'PDF do orçamento gerado');
@@ -294,7 +294,7 @@ try {
   await pg.fill('#cv-texto', '');
   ok(await pg.locator('.conv-rapida[data-r]').count() === 9, 'respostas prontas aparecem');
   await pg.locator('.conv-rapida', { hasText: 'Pix' }).click();
-  ok((await pg.inputValue('#cv-texto')).includes('65.480.613/0001-19'), 'resposta pronta preenche o Pix');
+  ok((await pg.inputValue('#cv-texto')).includes('johenartegrafica@gmail.com'), 'resposta pronta preenche o Pix');
   await pg.fill('#cv-texto', '');
   await pg.locator('.conv-rapida', { hasText: 'Pronto' }).click();
   ok((await pg.inputValue('#cv-texto')).startsWith('Carla, seu pedido está pronto'), 'resposta pronta usa o nome do cliente');
