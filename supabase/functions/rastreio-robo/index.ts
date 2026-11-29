@@ -51,5 +51,15 @@ async function rodar() {
 Deno.serve(async (req) => {
   const { data: k } = await sb.from("robo_chave").select("chave").limit(1).maybeSingle();
   if (!k?.chave || req.headers.get("x-robo-chave") !== k.chave) return json({ erro: "Sem permissao" }, 403);
+  // ?acao=checar: confere se a chave do Melhor Envio é aceita (busca um código que não existe)
+  if (new URL(req.url).searchParams.get("acao") === "checar") {
+    const token = Deno.env.get("MELHOR_ENVIO_RASTREIO");
+    if (!token) return json({ chave: "faltando" });
+    const r = await fetch(`${ME}/orders/search?q=AA000000000BR`, {
+      headers: { Accept: "application/json", Authorization: `Bearer ${token}`, "User-Agent": "Johen Arte Grafica (johenartegrafica@gmail.com)" },
+    });
+    const corpo = (await r.text()).slice(0, 200);
+    return json({ chave: r.status === 401 || r.status === 403 ? "recusada" : "aceita", http: r.status, corpo });
+  }
   try { return json(await rodar()); } catch (e) { console.error(e); return json({ erro: String(e) }, 500); }
 });
