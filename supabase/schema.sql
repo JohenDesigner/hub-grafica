@@ -154,3 +154,7 @@ select cron.schedule('posvenda-robo', '*/15 * * * *', $$
     headers := jsonb_build_object('x-robo-chave', (select chave from public.robo_chave limit 1), 'Content-Type', 'application/json'),
     body := '{}'::jsonb, timeout_milliseconds := 30000);
 $$);
+
+-- 29/11/2026: testes do robô de pós-venda pro número da Johen, mandados uma vez quando o modelo da linha for aprovado
+create table if not exists robo_teste (id bigserial primary key, para text not null, nome text not null, produto text not null, modelo text not null, enviado_em timestamptz, resultado text);
+alter table robo_teste enable row level security;

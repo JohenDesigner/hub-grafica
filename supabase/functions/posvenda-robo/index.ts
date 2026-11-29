@@ -33,6 +33,7 @@ const primeiroNome = (nome: string) => (String(nome || "").trim().split(/\s+/)[0
 // (O modelo antigo "posvenda_avaliacao" citava o nº e foi tirado da lista; se nenhum estiver aprovado, o pedido espera na fila.)
 type Dados = { nome: string; produto: string; numero: string };
 const MODELOS: { nome: string; segundo: "produto" | "numero"; exemplo: string; texto: string }[] = [
+  { nome: "posvenda_produto_v2", segundo: "produto", exemplo: "cartões de visita", texto: "Oi, {{1}}! 👋 Aqui é da Johen Arte Gráfica.\n\nSeu pedido de {{2}} foi entregue! 📦\nFicou tudo certinho? Se precisar de ajuste, é só responder aqui.\n\nGostou? Avalia a gente no Google, leva 1 minutinho e ajuda muito! ⭐💛" },
   { nome: "posvenda_produto", segundo: "produto", exemplo: "cartões de visita", texto: "Oi, {{1}}! 👋 Aqui é da Johen Arte Gráfica 🎨\n\nSeu pedido de {{2}} foi entregue! 📦✅\nFicou tudo certinho? Se precisar de ajuste, é só responder aqui 💬\n\nGostou? ⭐ Avalia a gente no Google, leva 1 minutinho e ajuda muito! 🙏💛" },
 ];
 // manda o primeiro modelo que a Meta aceitar (modelo inexistente/não aprovado/pausado = tenta o próximo)
@@ -54,7 +55,31 @@ async function enviarModelo(para: string, dados: Dados) {
   return r;
 }
 
+// Teste pedido por Johen: assim que o modelo da linha for aprovado, manda uma vez pro número dela (tabela robo_teste).
+async function testesPendentes() {
+  const { data: pend } = await sb.from("robo_teste").select("*").is("enviado_em", null).limit(5);
+  if (!pend?.length) return [];
+  const st = await meta(`${WABA_ID}/message_templates?fields=name,status&limit=50`);
+  const aprovados = new Set((st.d?.data || []).filter((m: any) => m.status === "APPROVED").map((m: any) => m.name));
+  const feitos = [];
+  for (const t of pend) {
+    if (!aprovados.has(t.modelo)) continue;
+    const r = await enviarModelo(telefone(t.para), { nome: t.nome, produto: t.produto, numero: "0" });
+    await sb.from("robo_teste").update({ enviado_em: new Date().toISOString(), resultado: `${r.modelo?.nome}: ${r.ok ? "aceito" : JSON.stringify(r.d?.error || r.d).slice(0, 300)}` }).eq("id", t.id);
+    feitos.push({ teste: t.para, ok: r.ok });
+  }
+  return feitos;
+}
+
 async function rodar() {
+  // teste pro número da Johen só das 8h às 22h, pra não acordar ninguém
+  const h = horaBrasilia();
+  const testes = h >= 8 && h < 22 ? await testesPendentes().catch((e) => [{ erro: String(e) }]) : [];
+  const r = await rodarPedidos();
+  return testes.length ? { ...r, testes } : r;
+}
+
+async function rodarPedidos() {
   const { data: c } = await sb.from("configuracoes").select("dados").eq("user_id", DONO).maybeSingle();
   const cfg = c?.dados || {};
   if (cfg.posvenda_ativo === false) return { pulou: "desligado" };
