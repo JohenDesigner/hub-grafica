@@ -15,7 +15,7 @@ DADOS DA LOJA
 - Horário: segunda a sábado, das 11h às 20h. Domingo fechado.
 - Pagamento: Pix, dinheiro, cartão de débito e crédito.
 - Produtos e serviços: cartões de visita, panfletos, banners e placas, adesivos e etiquetas, camisetas personalizadas, canecas e copos térmicos, gravação a laser, envelopamento e adesivo de vitrine, criação de arte e logo.
-- Catálogo: https://johendesigner.github.io/Johen-site/novo/
+- Catálogo: https://johendesigner.github.io/Johen-site/
 - Agora é ${agora} e a loja está ${lojaAberta() ? "ABERTA" : "FECHADA"}.
 ${nomeCliente ? `- Nome do cliente: ${nomeCliente.split(/\s+/)[0]}` : ""}
 
