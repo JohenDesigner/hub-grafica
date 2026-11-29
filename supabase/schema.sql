@@ -162,3 +162,6 @@ alter table robo_teste enable row level security;
 -- 29/11/2026: site_pedido ganhou p_entrega jsonb (retirada | correios com cep, endereco, numero, bairro e frete {nome, preco, prazo}).
 -- Frete vira item "Frete PAC/SEDEX (Correios)"; com frete + cupom, o desconto é gravado em reais (cupom vale só sobre os produtos).
 -- Endereço vai pras observações da ficha e pro cadastro do cliente (se estiver vazio). Corpo completo: migração site_pedido_entrega_ordem_endereco.
+
+-- 29/11/2026: código de rastreio do pedido enviado pelos Correios (botão "Avisar postagem" no hub)
+alter table fichas add column if not exists rastreio text not null default '';

@@ -1,8 +1,8 @@
 // Pedidos: lista por etapa e detalhe da ficha.
 import { db, listar, obter, atualizar, excluir, restaurar, ConflitoError } from '../db.js';
-import { ETAPAS, NOMES_ETAPA, saldoAberto, calcularFicha, calcularItem, orcamentoVencido, adesivoParaProducao, posvendaSituacao, entregaCorreios } from '../calc.js';
+import { ETAPAS, NOMES_ETAPA, saldoAberto, calcularFicha, calcularItem, orcamentoVencido, adesivoParaProducao, posvendaSituacao, entregaCorreios, limparRastreio, ehCodigoCorreios, linkRastreio } from '../calc.js';
 import { moeda, data, soDigitos, hojeISO } from '../formato.js';
-import { mensagem, linkWa, detalheItem } from '../whatsapp.js';
+import { mensagem, linkWa, abrirWa, detalheItem } from '../whatsapp.js';
 import { esc, avisar, confirmar, titulo, ICONE } from '../ui.js';
 import { ir } from '../rotas.js';
 import { carregarCfg } from './configuracoes.js';
@@ -76,7 +76,7 @@ export async function montarLista(el, aba = 'todos', vivo) {
           <span class="det"><span class="etapa etapa-${f.etapa}">${esc(NOMES_ETAPA[f.etapa])}</span>
           ${orcamentoVencido(f, cfg.validade_dias) ? '<span class="selo alerta">vencido</span>' : ''}
           ${adesivoParaProducao(f, cfg.dias_adesivo) ? '<span class="selo erro">mandar p/ produção</span>' : ''}
-          ${entregaCorreios(f) ? `<span class="selo correios">📦 Correios${f.etapa === 'pronto' ? ': despachar' : ''}</span>` : ''}
+          ${entregaCorreios(f) ? `<span class="selo correios">📦 ${f.rastreio ? 'Postado' : f.etapa === 'pronto' ? 'Correios: despachar' : 'Correios'}</span>` : ''}
           ${f.prazo ? ` <span style="${atrasado ? 'color:var(--erro);font-weight:700' : ''}">prazo ${data(f.prazo)}</span>` : ''}
           ${f.os_fpq ? ` · OS ${esc(f.os_fpq)}` : ''}</span></span>
         <span class="fim"><span class="valor">${moeda(f.total_centavos)}</span>
@@ -155,7 +155,12 @@ export async function montarDetalhe(el, id, vivo) {
       ${ec && !excluido ? `<div class="aviso aviso-correios"><b>📦 Entrega pelos Correios</b>${ec.detalhe ? ` · ${esc(ec.detalhe)}` : ''}
         <p class="end-correios">${esc(c.nome)}<br>${esc(ec.endereco || 'Endereço não informado')}${ec.cep ? `<br>CEP ${esc(ec.cep)}` : ''}</p>
         <div class="botoes"><button type="button" class="btn btn-peq" id="pd-copiar-end">Copiar endereço</button>
-          <a class="btn btn-peq" href="https://app.melhorenvio.com.br/calculadora" target="_blank" rel="noopener">Gerar etiqueta no Melhor Envio</a></div></div>` : ''}
+          <a class="btn btn-peq" href="https://app.melhorenvio.com.br/calculadora" target="_blank" rel="noopener">Gerar etiqueta no Melhor Envio</a></div>
+        <form class="rastreio" id="pd-rastreio" novalidate>
+          <label class="campo"><span>Código de rastreio</span><input name="rastreio" value="${esc(ficha.rastreio || '')}" placeholder="Ex.: AB123456789BR" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+          ${ficha.rastreio ? `<p class="sub">Postado. <a href="${esc(linkRastreio(ficha.rastreio))}" target="_blank" rel="noopener">Ver o rastreio</a></p>` : ''}
+          ${c.whatsapp ? `<button class="btn btn-wpp btn-bloco" type="submit">${ficha.rastreio ? 'Avisar de novo no WhatsApp' : 'Avisar postagem no WhatsApp'}</button>` : '<p class="sub">Cliente sem WhatsApp no cadastro: o código fica só guardado.</p><button class="btn btn-bloco" type="submit">Guardar código</button>'}
+        </form></div>` : ''}
       ${excluido ? '' : `<div class="botoes">
         ${cancelado ? '<button class="btn" data-etapa="orcamento">Reabrir como orçamento</button>' : `
           ${idx > 0 ? `<button class="btn" data-etapa="${ETAPAS[idx - 1]}">◀ ${NOMES_ETAPA[ETAPAS[idx - 1]]}</button>` : ''}
@@ -239,6 +244,20 @@ export async function montarDetalhe(el, id, vivo) {
   el.querySelector('#pd-copiar-end')?.addEventListener('click', async () => {
     const txt = [c.nome, ec.endereco, ec.cep && `CEP ${ec.cep}`, c.whatsapp && `Tel. ${c.whatsapp}`].filter(Boolean).join('\n');
     try { await navigator.clipboard.writeText(txt); avisar('Endereço copiado'); } catch { avisar('Não deu para copiar. Selecione o endereço e copie.', 'erro'); }
+  });
+  // postou: guarda o código no pedido e abre o WhatsApp com o rastreio
+  el.querySelector('#pd-rastreio')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const campo = e.target.rastreio, cod = limparRastreio(campo.value);
+    if (!cod) { avisar('Confira o código de rastreio (ex.: AB123456789BR).', 'erro'); campo.focus(); return; }
+    if (!ehCodigoCorreios(cod) && !await confirmar(`O código ${cod} não tem o formato dos Correios (2 letras, 9 números, 2 letras). É de outra transportadora? Usar mesmo assim?`, { ok: 'Usar este código', cancelar: 'Corrigir' })) { campo.focus(); return; }
+    const btn = e.target.querySelector('[type=submit]'); btn.disabled = true;
+    try {
+      if (cod !== ficha.rastreio) await atualizar('fichas', ficha.id, { rastreio: cod });
+      if (c.whatsapp) abrirWa(linkWa(c.whatsapp, mensagem('postagem', { ficha: { ...ficha, rastreio: cod }, cliente: c, cfg })));
+      else avisar('Código guardado');
+      recarregar();
+    } catch (err) { avisar(err.message || 'Não deu para guardar o código', 'erro'); btn.disabled = false; }
   });
   // mandou a avaliação pelo botão: o robô de pós-venda não manda de novo
   el.querySelector('[data-avaliacao]')?.addEventListener('click', () => {

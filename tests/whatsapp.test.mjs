@@ -60,3 +60,11 @@ test('pedido pronto que vai pelos Correios não fala em retirada', () => {
   assert.match(t, /pedido de camisetas/);
   assert.doesNotMatch(t, /RETIRADA|R\. Loja/);
 });
+test('aviso de postagem leva o código e o link de rastreio fora da citação', () => {
+  const ficha = { numero: 5, rastreio: 'AB123456789BR', itens: [{ nome: 'Lona', produto_id: 'site:banners:p1' }] };
+  const t = mensagem('postagem', { ficha, cliente: { nome: 'Ana Souza' } });
+  assert.match(t, /Olá, Ana!/);
+  assert.match(t, /pedido de banner já foi postado/);
+  assert.match(t, /\*AB123456789BR\*/);
+  assert.equal(t.split('\n').at(-1), 'https://www.melhorrastreio.com.br/rastreio/AB123456789BR');
+});

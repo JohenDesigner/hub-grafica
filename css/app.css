@@ -431,3 +431,6 @@ body.com-painel{overflow:hidden}
 .aviso-correios{background:#fff3e0;color:#7c2d12;margin-top:10px}
 .aviso-correios .end-correios{margin:8px 0;color:var(--texto);font-size:15px;line-height:1.45;user-select:all}
 .aviso-correios .botoes{margin-top:6px}
+.aviso-correios .rastreio{margin-top:12px;padding-top:12px;border-top:1px solid #f5d0a9}
+.aviso-correios .rastreio input{text-transform:uppercase;letter-spacing:.04em}
+.aviso-correios .rastreio .sub{margin:4px 0 8px}

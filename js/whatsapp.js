@@ -1,5 +1,5 @@
 import { moeda, data, telefoneWa } from './formato.js';
-import { calcularItem, entregaCorreios } from './calc.js';
+import { calcularItem, entregaCorreios, linkRastreio } from './calc.js';
 import { resumoProdutos } from './resumo.js';
 
 // "100 un.", "100×60 cm", "Gravação 1 lado + Caixinha personalizada" — usado na tela, no WhatsApp e no PDF.
@@ -38,6 +38,7 @@ export const PADRAO = {
   pronto: '✅ *PRONTO PARA RETIRADA*\nOlá, {cliente}!\nSeu pedido de {produtos} está pronto! 🎉\n🏪 {grafica}\n📍 {endereco}\n🕐 {horario}{falta}',
   // pedido que vai pelos Correios: o "pronto" não fala em retirada na loja
   pronto_correios: '✅ *PEDIDO PRONTO*\nOlá, {cliente}!\nSeu pedido de {produtos} está pronto e vai ser enviado pelos Correios. 📦\nAssim que postar, te mando o código de rastreio.{falta}',
+  postagem: '📦 *PEDIDO POSTADO*\nOlá, {cliente}!\nSeu pedido de {produtos} já foi postado nos Correios.\n🔎 Código de rastreio: *{rastreio}*\n\nAcompanhe a entrega aqui:\n{rastreio_link}',
   cobranca: '⚠️ *PAGAMENTO EM ABERTO*\nOlá, {cliente}!\nÉ do seu pedido de {produtos}.\n💰 Saldo: *{saldo}*\n🔑 Pix (e-mail): {pix}\n👤 Recebedor: {recebedor} — confira o nome antes de pagar.\n📎 Depois me mande o comprovante aqui. Obrigado!'
 };
 
@@ -66,6 +67,8 @@ export function mensagem(tipo, { ficha, cliente, cfg = {}, saldo = 0 }) {
     horario: cfg.horario || '',
     saldo: moeda(saldo),
     avaliacao: LINK_AVALIACAO,
+    rastreio: ficha.rastreio || '',
+    rastreio_link: linkRastreio(ficha.rastreio),
     falta: saldo > 0 ? `\n💰 Falta pagar: *${moeda(saldo)}*` : ''
   }));
 }

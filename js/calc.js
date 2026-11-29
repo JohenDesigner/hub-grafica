@@ -141,4 +141,13 @@ export function entregaCorreios(f) {
   };
 }
 // pedido pronto que vai pelos Correios: falta despachar (não é "esperando retirada")
-export const paraDespachar = f => f.etapa === 'pronto' && !f.excluido_em && !!entregaCorreios(f);
+export const paraDespachar = f => f.etapa === 'pronto' && !f.excluido_em && !f.rastreio && !!entregaCorreios(f);
+
+// Código de rastreio: Correios (AB123456789BR) ou de transportadora do Melhor Envio (letras e números).
+export function limparRastreio(v) {
+  const t = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return t.length >= 8 && t.length <= 30 ? t : '';
+}
+export const ehCodigoCorreios = t => /^[A-Z]{2}\d{9}[A-Z]{2}$/.test(String(t || ''));
+// página onde o cliente acompanha a entrega (o Melhor Rastreio é do Melhor Envio e aceita Correios e transportadoras)
+export const linkRastreio = t => t ? `https://www.melhorrastreio.com.br/rastreio/${encodeURIComponent(t)}` : '';

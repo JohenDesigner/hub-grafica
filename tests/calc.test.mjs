@@ -124,3 +124,18 @@ test('Correios: frete a combinar, retirada e pedido pronto pra despachar', () =>
   assert.equal(paraDespachar({ etapa: 'producao', observacoes: obs }), false);
   assert.equal(paraDespachar({ etapa: 'pronto', observacoes: 'Entrega: retirada na loja.' }), false);
 });
+
+// código de rastreio
+import { limparRastreio, ehCodigoCorreios, linkRastreio } from '../js/calc.js';
+test('rastreio: limpa, reconhece Correios e monta o link', () => {
+  assert.equal(limparRastreio(' ab 123.456.789 br '), 'AB123456789BR');
+  assert.equal(ehCodigoCorreios('AB123456789BR'), true);
+  assert.equal(ehCodigoCorreios('JD1234567890'), false);
+  assert.equal(limparRastreio('123'), '');
+  assert.equal(linkRastreio('AB123456789BR'), 'https://www.melhorrastreio.com.br/rastreio/AB123456789BR');
+  assert.equal(linkRastreio(''), '');
+});
+test('pedido postado (com rastreio) sai do "para despachar"', () => {
+  const obs = 'Entrega: Correios PAC\nEndereço: Rua A, 1 (CEP 01310-100)';
+  assert.equal(paraDespachar({ etapa: 'pronto', observacoes: obs, rastreio: 'AB123456789BR' }), false);
+});
