@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { resumoProdutos } from "./resumo.js";
 
 // Robô de pós-venda: algumas horas depois do pedido virar "Entregue", manda sozinho pelo número
 // oficial do hub uma mensagem (modelo aprovado pela Meta) agradecendo, perguntando se ficou tudo
@@ -28,22 +29,26 @@ export function telefone(cad: string) {
 const primeiroNome = (nome: string) => (String(nome || "").trim().split(/\s+/)[0] || "tudo bem").replace(/^./, (c) => c.toUpperCase());
 
 // Modelos aprovados pela Meta, do preferido pro mais antigo: se o primeiro ainda não foi aprovado, usa o seguinte.
-const MODELOS: { nome: string; texto: string }[] = [
-  { nome: "posvenda_curto", texto: "Oi, {{1}}! 👋 Aqui é da Johen Arte Gráfica 🎨\n\nSeu pedido nº {{2}} foi entregue! 📦✅\nFicou tudo certinho? Se precisar de ajuste, é só responder aqui 💬\n\nGostou? ⭐ Avalia a gente no Google, leva 1 minutinho e ajuda muito! 🙏💛" },
-  { nome: "posvenda_avaliacao", texto: "Oi, {{1}}! Aqui é da Johen Arte Gráfica. 💛\n\nSeu pedido nº {{2}} foi entregue e queremos saber: ficou tudo certo? Se precisar de qualquer ajuste, é só responder esta mensagem.\n\nSe você gostou, pode contar no Google como foi a sua experiência? Leva menos de 1 minuto e ajuda muito a gente. ⭐" },
+// {{2}} = campo "produto" (resumo dos itens) ou "numero" (nº do pedido, só no modelo antigo)
+type Dados = { nome: string; produto: string; numero: string };
+const MODELOS: { nome: string; segundo: "produto" | "numero"; exemplo: string; texto: string }[] = [
+  { nome: "posvenda_produto", segundo: "produto", exemplo: "cartões de visita", texto: "Oi, {{1}}! 👋 Aqui é da Johen Arte Gráfica 🎨\n\nSeu pedido de {{2}} foi entregue! 📦✅\nFicou tudo certinho? Se precisar de ajuste, é só responder aqui 💬\n\nGostou? ⭐ Avalia a gente no Google, leva 1 minutinho e ajuda muito! 🙏💛" },
+  { nome: "posvenda_avaliacao", segundo: "numero", exemplo: "123", texto: "Oi, {{1}}! Aqui é da Johen Arte Gráfica. 💛\n\nSeu pedido nº {{2}} foi entregue e queremos saber: ficou tudo certo? Se precisar de qualquer ajuste, é só responder esta mensagem.\n\nSe você gostou, pode contar no Google como foi a sua experiência? Leva menos de 1 minuto e ajuda muito a gente. ⭐" },
 ];
 // manda o primeiro modelo que a Meta aceitar (modelo inexistente/não aprovado/pausado = tenta o próximo)
-async function enviarModelo(para: string, nome: string, numero: string) {
+async function enviarModelo(para: string, dados: Dados) {
   let r: any = null;
   for (const m of MODELOS) {
+    const segundo = dados[m.segundo];
     r = await meta(`${PHONE_ID}/messages`, {
       method: "POST",
       body: JSON.stringify({
         messaging_product: "whatsapp", to: para, type: "template",
-        template: { name: m.nome, language: { code: "pt_BR" }, components: [{ type: "body", parameters: [{ type: "text", text: nome }, { type: "text", text: numero }] }] },
+        template: { name: m.nome, language: { code: "pt_BR" }, components: [{ type: "body", parameters: [{ type: "text", text: dados.nome }, { type: "text", text: segundo }] }] },
       }),
     });
     r.modelo = m;
+    r.texto = m.texto.replace("{{1}}", dados.nome).replace("{{2}}", segundo);
     if (r.ok || ![132001, 132015, 132016].includes(Number(r.d?.error?.code))) return r;
   }
   return r;
@@ -58,7 +63,7 @@ async function rodar() {
   const horas = Math.min(72, Math.max(1, Number(cfg.horas_posvenda) || 3));
   const limite = new Date(Date.now() - horas * 3600e3).toISOString();
 
-  const { data: fichas, error } = await sb.from("fichas").select("id, numero, cliente_id, clientes(nome, whatsapp)")
+  const { data: fichas, error } = await sb.from("fichas").select("id, numero, itens, cliente_id, clientes(nome, whatsapp)")
     .eq("user_id", DONO).eq("etapa", "entregue").is("posvenda_status", null).is("excluido_em", null)
     .lte("etapa_em", limite).order("etapa_em").limit(20);
   if (error) return { erro: error.message };
@@ -77,7 +82,7 @@ async function rodar() {
       continue;
     }
     const nome = primeiroNome(cli.nome);
-    const r = await enviarModelo(para, nome, String(f.numero ?? ""));
+    const r = await enviarModelo(para, { nome, produto: resumoProdutos(f.itens, cli.nome), numero: String(f.numero ?? "") });
     if (!r.ok) {
       const cod = Number(r.d?.error?.code);
       // modelo ainda não aprovado/pausado, limite ou falha passageira: devolve pra fila e tenta na próxima rodada
@@ -90,7 +95,7 @@ async function rodar() {
       feitos.push({ numero: f.numero, status: "erro", msg });
       continue;
     }
-    const texto = r.modelo.texto.replace("{{1}}", nome).replace("{{2}}", String(f.numero ?? "")) + "\n\n[Avaliar no Google] " + LINK_AVALIACAO;
+    const texto = r.texto +"\n\n[Avaliar no Google] " + LINK_AVALIACAO;
     await sb.from("whatsapp_mensagens").insert({
       user_id: DONO, wa_msg_id: r.d.messages?.[0]?.id ?? null, direcao: "enviada", telefone: para, tipo: "posvenda", texto,
       cliente_id: f.cliente_id, ficha_id: f.id, status: "sent", lida: true,
@@ -143,8 +148,13 @@ Deno.serve(async (req) => {
       const corpo = await req.json().catch(() => ({}));
       const para = telefone(corpo.para);
       if (!para) return json({ erro: "numero invalido" }, 400);
-      const r = await enviarModelo(para, primeiroNome(corpo.nome), String(corpo.numero ?? "0"));
-      return json({ para, modelo: r.modelo?.nome, ok: r.ok, d: r.d });
+      const r = await enviarModelo(para, { nome: primeiroNome(corpo.nome), produto: String(corpo.produto || "cartões de visita"), numero: String(corpo.numero ?? "0") });
+      return json({ para, modelo: r.modelo?.nome, texto: r.texto, ok: r.ok, d: r.d });
+    }
+    if (acao === "apagar_modelo") {
+      const corpo = await req.json().catch(() => ({}));
+      if (!corpo.nome) return json({ erro: "falta o nome" }, 400);
+      return json(await meta(`${WABA_ID}/message_templates?name=${encodeURIComponent(corpo.nome)}`, { method: "DELETE" }));
     }
     if (acao === "criar_modelo") {
       const corpo = await req.json().catch(() => ({}));
@@ -154,7 +164,7 @@ Deno.serve(async (req) => {
         body: JSON.stringify({
           name: m.nome, language: "pt_BR", category: "MARKETING",
           components: [
-            { type: "BODY", text: m.texto, example: { body_text: [["Maria", "123"]] } },
+            { type: "BODY", text: m.texto, example: { body_text: [["Maria", m.exemplo]] } },
             { type: "BUTTONS", buttons: [{ type: "URL", text: "Avaliar no Google", url: LINK_AVALIACAO }] },
           ],
         }),
