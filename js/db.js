@@ -125,7 +125,7 @@ function aplicarFila(tabela, lista, soId) {
 // ---------- gravação ----------
 const limpar = r => { const { atualizado_em, numero, criado_em, _pendente, ...resto } = r; return resto; };
 // no salvar (registro inteiro) os campos do robô de pós-venda ficam de fora: só o robô e o botão de avaliação mexem neles
-const limparInteiro = r => { const { posvenda_status, posvenda_em, ...resto } = limpar(r); return resto; };
+const limparInteiro = r => { const { posvenda_status, posvenda_em, pronto_aviso_status, pronto_aviso_em, ...resto } = limpar(r); return resto; };
 
 async function conferirConflito(tabela, id, base) {
   if (!base || tabela === 'configuracoes') return;

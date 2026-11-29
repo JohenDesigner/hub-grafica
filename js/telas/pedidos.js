@@ -1,6 +1,6 @@
 // Pedidos: lista por etapa e detalhe da ficha.
 import { db, listar, obter, atualizar, excluir, restaurar, ConflitoError } from '../db.js';
-import { ETAPAS, NOMES_ETAPA, saldoAberto, calcularFicha, calcularItem, orcamentoVencido, adesivoParaProducao, posvendaSituacao, entregaCorreios, limparRastreio, ehCodigoCorreios, linkRastreio } from '../calc.js';
+import { ETAPAS, NOMES_ETAPA, saldoAberto, calcularFicha, calcularItem, orcamentoVencido, adesivoParaProducao, posvendaSituacao, prontoAvisoSituacao, entregaCorreios, limparRastreio, ehCodigoCorreios, linkRastreio } from '../calc.js';
 import { moeda, data, soDigitos, hojeISO } from '../formato.js';
 import { mensagem, linkWa, abrirWa, detalheItem } from '../whatsapp.js';
 import { esc, avisar, confirmar, titulo, ICONE } from '../ui.js';
@@ -125,13 +125,17 @@ export async function montarDetalhe(el, id, vivo) {
   const botoesWpp = [
     ficha.etapa === 'orcamento' && wpp('orcamento', 'Enviar orçamento'),
     ['arte', 'aprovacao'].includes(ficha.etapa) && wpp('arte', 'Pedir aprovação da arte'),
-    ficha.etapa === 'pronto' && wpp('pronto', 'Avisar que está pronto'),
+    ficha.etapa === 'pronto' && wpp('pronto', 'Avisar que está pronto').replace('<a ', '<a data-pronto '),
     ficha.etapa === 'entregue' && wpp('avaliacao', 'Pedir avaliação no Google').replace('<a ', '<a data-avaliacao '),
     falta > 0 && !['orcamento', 'cancelado'].includes(ficha.etapa) && wpp('cobranca', 'Cobrar')
   ].filter(Boolean).join('');
 
   const pv = posvendaSituacao(ficha, cfg);
   const ec = entregaCorreios(ficha);
+  const pa = prontoAvisoSituacao(ficha, cfg);
+  const avisoPronto = !pa ? '' : pa.tipo === 'enviado' ? `<p class="sub" style="margin-top:8px">🤖 Aviso de pronto enviado pelo robô ${esc(new Date(pa.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às'))}.</p>`
+    : pa.tipo === 'falhou' ? `<p class="aviso" style="margin-top:8px">🤖 O robô não conseguiu avisar que está pronto: ${esc(pa.motivo)}. Use o botão "Avisar que está pronto".</p>`
+    : `<p class="sub" style="margin-top:8px">🤖 O robô avisa o cliente que está pronto ${pa.quando ? `a partir de ${esc(new Date(pa.quando).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))}` : 'em instantes'} (das 9h às 20h). Se você avisar pelo botão abaixo, o robô não manda.</p>`;
   const quando = iso => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às') : '';
   const avisoPv = !pv ? '' : pv.tipo === 'enviado' ? `<p class="sub" style="margin-top:8px">🤖 Robô de pós-venda: mensagem enviada ${esc(quando(pv.quando))}.</p>`
     : pv.tipo === 'falhou' ? `<p class="aviso" style="margin-top:8px">🤖 O robô de pós-venda não conseguiu mandar: ${esc(pv.motivo)}. Use o botão "Pedir avaliação no Google".</p>`
@@ -168,6 +172,7 @@ export async function montarDetalhe(el, id, vivo) {
       </div>`}
       ${botoesWpp ? `<div class="botoes">${botoesWpp}</div>` : ''}
       ${avisoPv}
+      ${avisoPronto}
     </section>
 
     <section class="cartao">
@@ -260,6 +265,10 @@ export async function montarDetalhe(el, id, vivo) {
     } catch (err) { avisar(err.message || 'Não deu para guardar o código', 'erro'); btn.disabled = false; }
   });
   // mandou a avaliação pelo botão: o robô de pós-venda não manda de novo
+  // avisou pelo botão: o robô não manda o aviso de pronto de novo
+  el.querySelector('[data-pronto]')?.addEventListener('click', () => {
+    if (pa?.tipo === 'agendado') atualizar('fichas', ficha.id, { pronto_aviso_status: 'manual' }).catch(() => {});
+  });
   el.querySelector('[data-avaliacao]')?.addEventListener('click', () => {
     if (pv?.tipo === 'agendado') atualizar('fichas', ficha.id, { posvenda_status: 'manual' }).catch(() => {});
   });

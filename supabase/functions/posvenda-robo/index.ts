@@ -71,12 +71,71 @@ async function testesPendentes() {
   return feitos;
 }
 
+// ---------- aviso de "pedido pronto" (categoria UTILIDADE na Meta) ----------
+// Sai ~10 min depois do pedido virar Pronto (dá tempo de desfazer um clique errado), das 9h às 20h.
+// Retirada na loja ou Correios (lido das linhas "Entrega: Correios…" das observações, igual ao hub).
+const PRONTO_MINUTOS = 10, PRONTO_INICIO = 9, PRONTO_FIM = 20;
+const MODELOS_PRONTO = {
+  retirada: { nome: "pedido_pronto_retirada", texto: "Oi, {{1}}! Seu pedido de {{2}} está pronto. ✅\n\nPode retirar na Johen Arte Gráfica:\nR. Pedro Fernandes Aragão, 269 – Jardim Selma, São Paulo/SP\nSegunda a sábado, das 11h às 20h.\n\nQualquer dúvida, é só responder esta mensagem." },
+  correios: { nome: "pedido_pronto_correios", texto: "Oi, {{1}}! Seu pedido de {{2}} está pronto. ✅\n\nAgora ele vai ser postado nos Correios. Assim que postar, a gente te manda o código de rastreio por aqui. 📦\n\nQualquer dúvida, é só responder esta mensagem." },
+};
+const vaiCorreios = (obs: string) => /^Entrega: Correios/m.test(String(obs || ""));
+
+async function rodarProntos(cfg: any) {
+  if (cfg.pronto_auto === false) return { pulou: "desligado" };
+  const hora = horaBrasilia();
+  if (hora < PRONTO_INICIO || hora >= PRONTO_FIM) return { pulou: "fora do horário", hora };
+  const ate = new Date(Date.now() - PRONTO_MINUTOS * 60e3).toISOString();
+  const desde = new Date(Date.now() - 3 * 864e5).toISOString(); // pronto há mais de 3 dias sem aviso: não manda atrasado
+  const { data: fichas, error } = await sb.from("fichas").select("id, numero, itens, observacoes, cliente_id, clientes(nome, whatsapp)")
+    .eq("user_id", DONO).eq("etapa", "pronto").is("pronto_aviso_status", null).is("excluido_em", null)
+    .lte("etapa_em", ate).gte("etapa_em", desde).order("etapa_em").limit(20);
+  if (error) return { erro: error.message };
+  const feitos: unknown[] = [];
+  for (const f of fichas || []) {
+    const { data: pego } = await sb.from("fichas").update({ pronto_aviso_status: "enviando" }).eq("id", f.id).is("pronto_aviso_status", null).select("id");
+    if (!pego?.length) continue;
+    const cli: any = f.clientes || {};
+    const para = telefone(cli.whatsapp);
+    if (!para) {
+      await sb.from("fichas").update({ pronto_aviso_status: "sem_whatsapp", pronto_aviso_em: new Date().toISOString() }).eq("id", f.id);
+      feitos.push({ numero: f.numero, status: "sem_whatsapp" }); continue;
+    }
+    const m = vaiCorreios(f.observacoes) ? MODELOS_PRONTO.correios : MODELOS_PRONTO.retirada;
+    const nome = primeiroNome(cli.nome), produto = resumoProdutos(f.itens, cli.nome);
+    const r = await meta(`${PHONE_ID}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ messaging_product: "whatsapp", to: para, type: "template",
+        template: { name: m.nome, language: { code: "pt_BR" }, components: [{ type: "body", parameters: [{ type: "text", text: nome }, { type: "text", text: produto }] }] } }),
+    });
+    if (!r.ok) {
+      const cod = Number(r.d?.error?.code);
+      if ([132001, 132015, 132016, 130429, 131048, 131056, 4, 80007].includes(cod) || r.d?.error?.is_transient || r.status >= 500) {
+        await sb.from("fichas").update({ pronto_aviso_status: null }).eq("id", f.id); // modelo não aprovado ainda / falha passageira: tenta depois
+        return { esperando: true, cod, msg: r.d?.error?.message, feitos };
+      }
+      const msg = String(r.d?.error?.error_user_msg || r.d?.error?.message || "recusado").slice(0, 180);
+      await sb.from("fichas").update({ pronto_aviso_status: "erro: " + msg, pronto_aviso_em: new Date().toISOString() }).eq("id", f.id);
+      feitos.push({ numero: f.numero, status: "erro", msg }); continue;
+    }
+    await sb.from("whatsapp_mensagens").insert({
+      user_id: DONO, wa_msg_id: r.d.messages?.[0]?.id ?? null, direcao: "enviada", telefone: para, tipo: "pronto",
+      texto: m.texto.replace("{{1}}", nome).replace("{{2}}", produto), cliente_id: f.cliente_id, ficha_id: f.id, status: "sent", lida: true,
+    });
+    await sb.from("fichas").update({ pronto_aviso_status: "enviado", pronto_aviso_em: new Date().toISOString() }).eq("id", f.id);
+    feitos.push({ numero: f.numero, status: "enviado", modelo: m.nome });
+  }
+  return { ok: true, feitos };
+}
+
 async function rodar() {
   // teste pro número da Johen só das 8h às 22h, pra não acordar ninguém
   const h = horaBrasilia();
   const testes = h >= 8 && h < 22 ? await testesPendentes().catch((e) => [{ erro: String(e) }]) : [];
+  const { data: c } = await sb.from("configuracoes").select("dados").eq("user_id", DONO).maybeSingle();
+  const prontos = await rodarProntos(c?.dados || {}).catch((e) => ({ erro: String(e) }));
   const r = await rodarPedidos();
-  return testes.length ? { ...r, testes } : r;
+  return { ...r, prontos, ...(testes.length ? { testes } : {}) };
 }
 
 async function rodarPedidos() {
@@ -180,6 +239,18 @@ Deno.serve(async (req) => {
       const corpo = await req.json().catch(() => ({}));
       if (!corpo.nome) return json({ erro: "falta o nome" }, 400);
       return json(await meta(`${WABA_ID}/message_templates?name=${encodeURIComponent(corpo.nome)}`, { method: "DELETE" }));
+    }
+    // modelos do aviso de pronto: categoria UTILIDADE (aviso de pedido), sem botão
+    if (acao === "criar_modelos_pronto") {
+      const res: Record<string, unknown> = {};
+      for (const m of Object.values(MODELOS_PRONTO)) {
+        res[m.nome] = await meta(`${WABA_ID}/message_templates`, {
+          method: "POST",
+          body: JSON.stringify({ name: m.nome, language: "pt_BR", category: "UTILITY",
+            components: [{ type: "BODY", text: m.texto, example: { body_text: [["Maria", "cartões de visita"]] } }] }),
+        });
+      }
+      return json(res);
     }
     if (acao === "criar_modelo") {
       const corpo = await req.json().catch(() => ({}));

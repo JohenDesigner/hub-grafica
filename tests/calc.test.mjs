@@ -149,3 +149,15 @@ test('chave do frete: avisa 30 dias antes e depois de vencida', () => {
   assert.equal(chaveFreteVencendo('2027-11-29', '2027-12-01'), -2);
   assert.equal(chaveFreteVencendo('', '2027-12-01'), null);
 });
+
+// robô do aviso de pronto
+import { prontoAvisoSituacao } from '../js/calc.js';
+test('aviso de pronto: agendado 10 min depois, enviado, manual, desligado e fora do Pronto', () => {
+  const s = prontoAvisoSituacao({ etapa: 'pronto', etapa_em: '2026-11-29T13:00:00Z' });
+  assert.equal(s.tipo, 'agendado'); assert.equal(s.quando, '2026-11-29T13:10:00.000Z');
+  assert.equal(prontoAvisoSituacao({ etapa: 'pronto', pronto_aviso_status: 'enviado', pronto_aviso_em: 'x' }).tipo, 'enviado');
+  assert.equal(prontoAvisoSituacao({ etapa: 'pronto', pronto_aviso_status: 'erro: número inválido' }).motivo, 'número inválido');
+  assert.equal(prontoAvisoSituacao({ etapa: 'pronto', pronto_aviso_status: 'manual' }), null);
+  assert.equal(prontoAvisoSituacao({ etapa: 'pronto', etapa_em: 'x' }, { pronto_auto: false }), null);
+  assert.equal(prontoAvisoSituacao({ etapa: 'producao' }), null);
+});

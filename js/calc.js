@@ -159,3 +159,15 @@ export function chaveFreteVencendo(validade, hoje = new Date().toISOString().sli
   const dias = Math.round((Date.parse(validade + 'T12:00:00Z') - Date.parse(hoje + 'T12:00:00Z')) / 864e5);
   return dias <= antes ? dias : null;
 }
+
+// Robô do aviso de "pedido pronto" (supabase/functions/posvenda-robo): sai ~10 min depois de virar Pronto, das 9h às 20h.
+export function prontoAvisoSituacao(f, cfg = {}) {
+  if (!f || f.etapa !== 'pronto' || f.excluido_em) return null;
+  const st = f.pronto_aviso_status || '';
+  if (st === 'enviado') return { tipo: 'enviado', quando: f.pronto_aviso_em };
+  if (st === 'sem_whatsapp') return { tipo: 'falhou', motivo: 'cliente sem WhatsApp no cadastro' };
+  if (st.startsWith('erro')) return { tipo: 'falhou', motivo: st.replace(/^erro:\s*/, '') || 'o WhatsApp recusou' };
+  if (st || cfg.pronto_auto === false) return null; // antes_do_robo, manual, enviando
+  const desde = Date.parse(f.etapa_em);
+  return { tipo: 'agendado', quando: Number.isNaN(desde) ? null : new Date(desde + 10 * 60e3).toISOString() };
+}

@@ -177,3 +177,9 @@ $$);
 
 -- 29/11/2026: site_pedido ganhou p_aceite text (versão dos Termos de compra/Política de trocas marcada no site) → linha "Aceite: …" nas observações.
 -- wa_chave_tel com search_path fixo (aviso de segurança do Supabase). Corpo: migração site_pedido_aceite_termos.
+
+-- 29/11/2026: robô do aviso de "pedido pronto" (no posvenda-robo, mesmo cron de 15 min): ~10 min depois do Pronto, 9h–20h,
+-- modelos Meta UTILITY pedido_pronto_retirada / pedido_pronto_correios. Liga/desliga: cfg.pronto_auto.
+alter table fichas add column if not exists pronto_aviso_status text;
+alter table fichas add column if not exists pronto_aviso_em timestamptz;
+update fichas set pronto_aviso_status = 'antes_do_robo' where etapa in ('pronto', 'entregue') and pronto_aviso_status is null;
