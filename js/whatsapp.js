@@ -1,5 +1,6 @@
 import { moeda, data, telefoneWa } from './formato.js';
 import { calcularItem } from './calc.js';
+import { resumoProdutos } from './resumo.js';
 
 // "100 un.", "100×60 cm", "Gravação 1 lado + Caixinha personalizada" — usado na tela, no WhatsApp e no PDF.
 export function detalheItem(it) {
@@ -32,10 +33,10 @@ export const LINK_AVALIACAO = 'https://g.page/r/CWKTHinBP02gEAE/review';
 
 export const PADRAO = {
   orcamento: '🧾 *ORÇAMENTO Nº {numero}* — {grafica}\nOlá, {cliente}!\n\n{itens}\n\n💰 Total: *{total}*\n💳 Sinal (50%): *{sinal}*\n📅 Prazo: {prazo}\n⏳ Válido até: {validade}\n\n🔑 Pix (e-mail): {pix}\n👤 Recebedor: {recebedor} — confira o nome antes de pagar.\n\n📎 Pra começar a produção, me mande aqui o comprovante do sinal de 50%.',
-  avaliacao: '💛 *OBRIGADO PELA PREFERÊNCIA, {cliente}!*\nSeu pedido nº {numero} foi entregue. Esperamos que você tenha gostado!\n\n⭐ Pode contar no Google como foi a sua experiência com a {grafica}? Leva menos de 1 minuto e ajuda muito. Se quiser, coloque uma foto do que a gente fez! 📸\n\n{avaliacao}',
-  arte: '🎨 *ARTE PRONTA — PEDIDO Nº {numero}*\nOlá, {cliente}!\nPode conferir e me dizer se aprova?',
-  pronto: '✅ *PEDIDO Nº {numero} — PRONTO PARA RETIRADA*\nOlá, {cliente}!\n🏪 {grafica}\n📍 {endereco}\n🕐 {horario}{falta}',
-  cobranca: '⚠️ *PAGAMENTO EM ABERTO — PEDIDO Nº {numero}*\nOlá, {cliente}!\n💰 Saldo: *{saldo}*\n🔑 Pix (e-mail): {pix}\n👤 Recebedor: {recebedor} — confira o nome antes de pagar.\n📎 Depois me mande o comprovante aqui. Obrigado!'
+  avaliacao: '💛 *OBRIGADO PELA PREFERÊNCIA, {cliente}!*\nSeu pedido de {produtos} foi entregue. Esperamos que você tenha gostado!\n\n⭐ Pode contar no Google como foi a sua experiência com a {grafica}? Leva menos de 1 minuto e ajuda muito. Se quiser, coloque uma foto do que a gente fez! 📸\n\n{avaliacao}',
+  arte: '🎨 *ARTE PRONTA*\nOlá, {cliente}!\nA arte do seu pedido de {produtos} está pronta. Pode conferir e me dizer se aprova?',
+  pronto: '✅ *PRONTO PARA RETIRADA*\nOlá, {cliente}!\nSeu pedido de {produtos} está pronto! 🎉\n🏪 {grafica}\n📍 {endereco}\n🕐 {horario}{falta}',
+  cobranca: '⚠️ *PAGAMENTO EM ABERTO*\nOlá, {cliente}!\nÉ do seu pedido de {produtos}.\n💰 Saldo: *{saldo}*\n🔑 Pix (e-mail): {pix}\n👤 Recebedor: {recebedor} — confira o nome antes de pagar.\n📎 Depois me mande o comprovante aqui. Obrigado!'
 };
 
 // Pedido de "de acordo" no fim de todo orçamento (mesmo com texto personalizado nas Configurações).
@@ -49,6 +50,7 @@ export function mensagem(tipo, { ficha, cliente, cfg = {}, saldo = 0 }) {
   return citar(trocar(modelo, {
     cliente: (cliente.nome || '').split(' ')[0],
     numero: ficha.numero ?? '',
+    produtos: resumoProdutos(ficha.itens, cliente.nome),
     grafica: cfg.nome || 'Johen Arte Grafica',
     itens: (ficha.itens || []).map(linhaItem).join('\n'),
     total: moeda(ficha.total_centavos),

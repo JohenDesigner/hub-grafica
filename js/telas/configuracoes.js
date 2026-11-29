@@ -62,7 +62,7 @@ export async function carregarCfg() {
 }
 
 const NOMES_TEXTO = { orcamento: 'Orçamento', arte: 'Arte para aprovar', pronto: 'Pedido pronto', avaliacao: 'Pedir avaliação no Google (pedido entregue)', cobranca: 'Cobrança' };
-const MARCADORES = '{cliente} {numero} {itens} {total} {sinal} {prazo} {validade} {pix} {recebedor} {endereco} {horario} {saldo} {grafica} {avaliacao}';
+const MARCADORES = '{cliente} {produtos} {numero} {itens} {total} {sinal} {prazo} {validade} {pix} {recebedor} {endereco} {horario} {saldo} {grafica} {avaliacao}';
 
 export async function montar(el) {
   titulo('Configurações');

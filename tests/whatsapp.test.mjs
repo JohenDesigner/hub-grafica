@@ -20,10 +20,12 @@ test('detalhe do item', () => {
 import { citar } from '../js/whatsapp.js';
 test('mensagens saem como citação', () => {
   assert.equal(citar('a\n\nb\n> c'), '> a\n\n> b\n> c');
-  const t = mensagem('pronto', { ficha: { numero: 28 }, cliente: { nome: 'Marcia Lima' }, saldo: 8400,
+  const t = mensagem('pronto', { ficha: { numero: 28, itens: [{ nome: 'Couché', produto_id: 'site:cartoes:p1' }] }, cliente: { nome: 'Marcia Lima' }, saldo: 8400,
     cfg: { endereco: 'R. Pedro Fernandes Aragão, 269', horario: 'seg a sáb, 11h às 20h' } });
   for (const l of t.split('\n')) assert.ok(l === '' || l.startsWith('> '), l);
-  assert.match(t, /PEDIDO Nº 28 — PRONTO PARA RETIRADA/);
+  assert.match(t, /PRONTO PARA RETIRADA/);
+  assert.match(t, /Seu pedido de cartões de visita está pronto/);
+  assert.doesNotMatch(t, /28/);
   assert.match(t, /Falta pagar: \*R\$\s84,00\*/);
 });
 test('link no computador abre o aplicativo do WhatsApp e mantém emoji', () => {
@@ -41,11 +43,12 @@ test('orçamento pede o de acordo do cliente, também com texto personalizado', 
   assert.doesNotMatch(ja, /Pra confirmar/);
   assert.doesNotMatch(mensagem('arte', { ficha, cliente: { nome: 'Ana' } }), /Li e concordo/);
 });
-test('pedido de avaliação: nome, número e link sozinho na última linha, fora da citação', () => {
-  const base = { ficha: { numero: 40 }, cliente: { nome: 'Ana Souza' } };
+test('pedido de avaliação: nome, produto e link sozinho na última linha, fora da citação', () => {
+  const base = { ficha: { numero: 40, itens: [{ nome: 'Lona', produto_id: 'site:banners:p1' }] }, cliente: { nome: 'Ana Souza' } };
   const t = mensagem('avaliacao', base);
   assert.match(t, /PREFERÊNCIA, Ana!/);
-  assert.match(t, /pedido nº 40/);
+  assert.match(t, /pedido de banner foi entregue/);
+  assert.doesNotMatch(t, /nº/);
   assert.equal(t.split('\n').at(-1), 'https://g.page/r/CWKTHinBP02gEAE/review');
   assert.doesNotMatch(t, /[{}]/);
   assert.match(mensagem('avaliacao', { ...base, cfg: { textos: { avaliacao: 'Oi {cliente}\n{avaliacao}' } } }), /^> Oi Ana\nhttps:\/\/g\.page/);

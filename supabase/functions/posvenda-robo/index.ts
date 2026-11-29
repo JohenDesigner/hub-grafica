@@ -29,11 +29,11 @@ export function telefone(cad: string) {
 const primeiroNome = (nome: string) => (String(nome || "").trim().split(/\s+/)[0] || "tudo bem").replace(/^./, (c) => c.toUpperCase());
 
 // Modelos aprovados pela Meta, do preferido pro mais antigo: se o primeiro ainda não foi aprovado, usa o seguinte.
-// {{2}} = campo "produto" (resumo dos itens) ou "numero" (nº do pedido, só no modelo antigo)
+// {{2}} = resumo dos produtos (js/resumo.js). Johen não quer nº do pedido na mensagem: o cliente não sabe o que é.
+// (O modelo antigo "posvenda_avaliacao" citava o nº e foi tirado da lista; se nenhum estiver aprovado, o pedido espera na fila.)
 type Dados = { nome: string; produto: string; numero: string };
 const MODELOS: { nome: string; segundo: "produto" | "numero"; exemplo: string; texto: string }[] = [
   { nome: "posvenda_produto", segundo: "produto", exemplo: "cartões de visita", texto: "Oi, {{1}}! 👋 Aqui é da Johen Arte Gráfica 🎨\n\nSeu pedido de {{2}} foi entregue! 📦✅\nFicou tudo certinho? Se precisar de ajuste, é só responder aqui 💬\n\nGostou? ⭐ Avalia a gente no Google, leva 1 minutinho e ajuda muito! 🙏💛" },
-  { nome: "posvenda_avaliacao", segundo: "numero", exemplo: "123", texto: "Oi, {{1}}! Aqui é da Johen Arte Gráfica. 💛\n\nSeu pedido nº {{2}} foi entregue e queremos saber: ficou tudo certo? Se precisar de qualquer ajuste, é só responder esta mensagem.\n\nSe você gostou, pode contar no Google como foi a sua experiência? Leva menos de 1 minuto e ajuda muito a gente. ⭐" },
 ];
 // manda o primeiro modelo que a Meta aceitar (modelo inexistente/não aprovado/pausado = tenta o próximo)
 async function enviarModelo(para: string, dados: Dados) {

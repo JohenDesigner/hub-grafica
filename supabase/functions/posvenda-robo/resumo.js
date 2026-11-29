@@ -1,6 +1,7 @@
 // Resume os itens de um pedido num texto curto pra mensagem de pós-venda.
 // Ex.: "cartões de visita", "banner e placa", "camisetas, canecas e outros itens".
-// Usado pelo robô (Deno) e testado no Node (tests/resumo.test.mjs).
+// Usado no hub (mensagens de WhatsApp) e no robô de pós-venda. A cópia em supabase/functions/posvenda-robo/resumo.js
+// tem que ser IGUAL a este arquivo (o teste confere) — mudou aqui, copie lá e publique o robô.
 
 const CATEGORIA = {
   cartoes: 'cartões de visita', panfletos: 'panfletos', camisetas: 'camisetas',
@@ -30,7 +31,7 @@ export function resumoProdutos(itens, cliente = '') {
   const produtos = lista.filter(it => !SERVICO.test(String(it.nome || '')));
   const usar = produtos.length ? produtos : lista;
   const nomes = [...new Set(usar.map(it => nomeCurto(it, cliente)).filter(Boolean))];
-  if (!nomes.length) return 'seus produtos';
+  if (!nomes.length) return 'personalizados';
   if (nomes.length === 1) return nomes[0];
   if (nomes.length === 2) return `${nomes[0]} e ${nomes[1]}`;
   return `${nomes[0]}, ${nomes[1]} e outros itens`;
