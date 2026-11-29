@@ -125,6 +125,20 @@ Deno.serve(async (req) => {
       const r = await meta(`${PHONE_ID}/whatsapp_business_profile`, { method: "POST", body: JSON.stringify({ messaging_product: "whatsapp", ...campos }) });
       return json({ perfil: r, foto: fotoInfo });
     }
+    // teste: manda o modelo agora para um número qualquer (não mexe em pedido nenhum)
+    if (acao === "teste") {
+      const corpo = await req.json().catch(() => ({}));
+      const para = telefone(corpo.para);
+      if (!para) return json({ erro: "numero invalido" }, 400);
+      const r = await meta(`${PHONE_ID}/messages`, {
+        method: "POST",
+        body: JSON.stringify({
+          messaging_product: "whatsapp", to: para, type: "template",
+          template: { name: MODELO, language: { code: "pt_BR" }, components: [{ type: "body", parameters: [{ type: "text", text: primeiroNome(corpo.nome) }, { type: "text", text: String(corpo.numero ?? "0") }] }] },
+        }),
+      });
+      return json({ para, ...r });
+    }
     if (acao === "criar_modelo") {
       const r = await meta(`${WABA_ID}/message_templates`, {
         method: "POST",
