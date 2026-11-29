@@ -30,3 +30,7 @@ test('resumo: repetidos uma vez só e 3 ou mais viram "e outros itens"', () => {
   assert.equal(resumoProdutos([it('a', 'site:cartoes:p1'), it('b', 'site:camisetas:p8'), it('c', 'site:canecas:p1')]), 'cartões de visita, camisetas e outros itens');
   assert.equal(resumoProdutos([]), 'personalizados');
 });
+test('resumo: frete dos Correios não conta como produto', () => {
+  assert.equal(resumoProdutos([it('Camiseta', 'site:camisetas:p8'), { nome: 'Frete SEDEX (Correios)', site: { c: 'frete' } }]), 'camisetas');
+  assert.equal(resumoProdutos([it('Lona', 'site:banners:p1'), it('Frete PAC (Correios)')]), 'banner');
+});

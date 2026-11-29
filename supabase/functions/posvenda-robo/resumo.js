@@ -27,7 +27,8 @@ function nomeCurto(it, cliente) {
 }
 
 export function resumoProdutos(itens, cliente = '') {
-  const lista = Array.isArray(itens) ? itens : [];
+  // frete dos Correios entra como item no pedido do site, mas não é produto
+  const lista = (Array.isArray(itens) ? itens : []).filter(it => it?.site?.c !== 'frete' && !/^frete\b/i.test(String(it?.nome || '')));
   const produtos = lista.filter(it => !SERVICO.test(String(it.nome || '')));
   const usar = produtos.length ? produtos : lista;
   const nomes = [...new Set(usar.map(it => nomeCurto(it, cliente)).filter(Boolean))];

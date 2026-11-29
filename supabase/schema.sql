@@ -158,3 +158,7 @@ $$);
 -- 29/11/2026: testes do robô de pós-venda pro número da Johen, mandados uma vez quando o modelo da linha for aprovado
 create table if not exists robo_teste (id bigserial primary key, para text not null, nome text not null, produto text not null, modelo text not null, enviado_em timestamptz, resultado text);
 alter table robo_teste enable row level security;
+
+-- 29/11/2026: site_pedido ganhou p_entrega jsonb (retirada | correios com cep, endereco, numero, bairro e frete {nome, preco, prazo}).
+-- Frete vira item "Frete PAC/SEDEX (Correios)"; com frete + cupom, o desconto é gravado em reais (cupom vale só sobre os produtos).
+-- Endereço vai pras observações da ficha e pro cadastro do cliente (se estiver vazio). Corpo completo: migração site_pedido_entrega_ordem_endereco.
