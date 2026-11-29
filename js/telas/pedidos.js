@@ -158,7 +158,7 @@ export async function montarDetalhe(el, id, vivo) {
           <a class="btn btn-peq" href="https://app.melhorenvio.com.br/calculadora" target="_blank" rel="noopener">Gerar etiqueta no Melhor Envio</a></div>
         <form class="rastreio" id="pd-rastreio" novalidate>
           <label class="campo"><span>Código de rastreio</span><input name="rastreio" value="${esc(ficha.rastreio || '')}" placeholder="Ex.: AB123456789BR" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
-          ${ficha.rastreio ? `<p class="sub">Postado. <a href="${esc(linkRastreio(ficha.rastreio))}" target="_blank" rel="noopener">Ver o rastreio</a></p>` : ''}
+          ${ficha.rastreio ? `<p class="sub">Postado. <a href="${esc(linkRastreio(ficha.rastreio))}" target="_blank" rel="noopener">Ver o rastreio</a>. Se a etiqueta foi comprada no Melhor Envio, o hub marca Entregue sozinho quando a entrega for confirmada.</p>` : ''}
           ${c.whatsapp ? `<button class="btn btn-wpp btn-bloco" type="submit">${ficha.rastreio ? 'Avisar de novo no WhatsApp' : 'Avisar postagem no WhatsApp'}</button>` : '<p class="sub">Cliente sem WhatsApp no cadastro: o código fica só guardado.</p><button class="btn btn-bloco" type="submit">Guardar código</button>'}
         </form></div>` : ''}
       ${excluido ? '' : `<div class="botoes">

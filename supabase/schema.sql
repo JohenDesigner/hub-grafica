@@ -165,3 +165,12 @@ alter table robo_teste enable row level security;
 
 -- 29/11/2026: código de rastreio do pedido enviado pelos Correios (botão "Avisar postagem" no hub)
 alter table fichas add column if not exists rastreio text not null default '';
+
+-- 29/11/2026: robô de rastreio (função rastreio-robo, pg_cron a cada 2 h no minuto 7): pedido com rastreio cuja etiqueta
+-- do Melhor Envio está "delivered" vira Entregue sozinho (e o pós-venda segue). Chave: segredo MELHOR_ENVIO_RASTREIO (escopo orders-read).
+select cron.schedule('rastreio-robo', '7 */2 * * *', $$
+  select net.http_post(
+    url := 'https://arbebltdznrmgnqchctw.supabase.co/functions/v1/rastreio-robo',
+    headers := jsonb_build_object('x-robo-chave', (select chave from public.robo_chave limit 1), 'Content-Type', 'application/json'),
+    body := '{}'::jsonb, timeout_milliseconds := 60000);
+$$);
