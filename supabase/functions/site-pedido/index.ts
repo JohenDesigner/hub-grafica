@@ -76,6 +76,7 @@ Deno.serve(async (req) => {
 
   const { data, error } = await sb.rpc("site_pedido", {
     p_dono: DONO, p_nome: nome, p_whatsapp: tel, p_itens: itens, p_desconto_pct: pct, p_obs: limpo(c.obs, 500), p_entrega: ent.entrega,
+    p_aceite: limpo(c.aceite, 60) || null, // versão dos Termos/Política de trocas que o cliente marcou no site
   });
   if (error) { console.error("erro site_pedido", error); return resp({ erro: "falhou", mensagem: "Não foi possível registrar agora. Envie pelo WhatsApp." }, 500); }
   if (data?.erro === "telefone") return resp({ erro: "telefone", mensagem: "Confira o número do WhatsApp, com DDD." }, 400);

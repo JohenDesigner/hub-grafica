@@ -174,3 +174,6 @@ select cron.schedule('rastreio-robo', '7 */2 * * *', $$
     headers := jsonb_build_object('x-robo-chave', (select chave from public.robo_chave limit 1), 'Content-Type', 'application/json'),
     body := '{}'::jsonb, timeout_milliseconds := 60000);
 $$);
+
+-- 29/11/2026: site_pedido ganhou p_aceite text (versão dos Termos de compra/Política de trocas marcada no site) → linha "Aceite: …" nas observações.
+-- wa_chave_tel com search_path fixo (aviso de segurança do Supabase). Corpo: migração site_pedido_aceite_termos.
