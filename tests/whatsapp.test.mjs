@@ -53,3 +53,10 @@ test('pedido de avaliação: nome, produto e link sozinho na última linha, fora
   assert.doesNotMatch(t, /[{}]/);
   assert.match(mensagem('avaliacao', { ...base, cfg: { textos: { avaliacao: 'Oi {cliente}\n{avaliacao}' } } }), /^> Oi Ana\nhttps:\/\/g\.page/);
 });
+test('pedido pronto que vai pelos Correios não fala em retirada', () => {
+  const ficha = { numero: 5, itens: [{ nome: 'Camiseta', produto_id: 'site:camisetas:p8' }], observacoes: 'Entrega: Correios PAC\nEndereço: Rua A, 1 (CEP 01310-100)' };
+  const t = mensagem('pronto', { ficha, cliente: { nome: 'Ana' }, cfg: { endereco: 'R. Loja, 1' } });
+  assert.match(t, /enviado pelos Correios/);
+  assert.match(t, /pedido de camisetas/);
+  assert.doesNotMatch(t, /RETIRADA|R\. Loja/);
+});

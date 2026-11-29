@@ -103,3 +103,24 @@ test('pós-venda: enviado, falhou, antigo, desligado e fora do Entregue', () => 
   assert.equal(posvendaSituacao({ etapa: 'entregue', etapa_em: '2026-11-28T13:00:00Z' }, { posvenda_ativo: false }), null);
   assert.equal(posvendaSituacao({ etapa: 'pronto' }), null);
 });
+
+// entrega pelos Correios (lida das observações do pedido do site)
+import { entregaCorreios, paraDespachar } from '../js/calc.js';
+test('Correios: lê serviço, endereço e CEP das observações', () => {
+  const obs = '[Site 29/11 01:27] Pedido feito pelo site. Confira os valores.\nEntrega: Correios SEDEX (R$ 28,85, 3 dias úteis depois de postado)\nEndereço: Praça Pio X, 10, Centro, Rio de Janeiro/RJ (CEP 20040-020)\nObservação do cliente: oi';
+  const e = entregaCorreios({ observacoes: obs });
+  assert.equal(e.servico, 'SEDEX');
+  assert.equal(e.endereco, 'Praça Pio X, 10, Centro, Rio de Janeiro/RJ');
+  assert.equal(e.cep, '20040-020');
+  assert.match(e.detalhe, /^SEDEX \(R\$ 28,85/);
+});
+test('Correios: frete a combinar, retirada e pedido pronto pra despachar', () => {
+  const e = entregaCorreios({ observacoes: 'x\nEntrega: Correios, frete a combinar no WhatsApp\nEndereço: Rua A, 1 (CEP 01310-100)' });
+  assert.equal(e.servico, ''); assert.equal(e.detalhe, 'frete a combinar no WhatsApp');
+  assert.equal(entregaCorreios({ observacoes: 'x\nEntrega: retirada na loja.' }), null);
+  assert.equal(entregaCorreios({}), null);
+  const obs = 'Entrega: Correios PAC\nEndereço: Rua A, 1 (CEP 01310-100)';
+  assert.equal(paraDespachar({ etapa: 'pronto', observacoes: obs }), true);
+  assert.equal(paraDespachar({ etapa: 'producao', observacoes: obs }), false);
+  assert.equal(paraDespachar({ etapa: 'pronto', observacoes: 'Entrega: retirada na loja.' }), false);
+});

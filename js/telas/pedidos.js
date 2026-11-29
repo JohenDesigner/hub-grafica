@@ -1,6 +1,6 @@
 // Pedidos: lista por etapa e detalhe da ficha.
 import { db, listar, obter, atualizar, excluir, restaurar, ConflitoError } from '../db.js';
-import { ETAPAS, NOMES_ETAPA, saldoAberto, calcularFicha, calcularItem, orcamentoVencido, adesivoParaProducao, posvendaSituacao } from '../calc.js';
+import { ETAPAS, NOMES_ETAPA, saldoAberto, calcularFicha, calcularItem, orcamentoVencido, adesivoParaProducao, posvendaSituacao, entregaCorreios } from '../calc.js';
 import { moeda, data, soDigitos, hojeISO } from '../formato.js';
 import { mensagem, linkWa, detalheItem } from '../whatsapp.js';
 import { esc, avisar, confirmar, titulo, ICONE } from '../ui.js';
@@ -11,7 +11,7 @@ import { escolherVersao } from '../conflito.js';
 import { pdfOrcamento } from '../pdf.js';
 
 // "Pedidos" = só orçamento que virou pedido (sem orçamento e sem cancelado)
-const ABAS = [['todos', 'Todos'], ['pedidos', 'Pedidos'], ['atrasados', 'Atrasados'], ['adesivos', 'Adesivos p/ produção'], ...ETAPAS.map(e => [e, NOMES_ETAPA[e]]), ['cancelado', 'Cancelados'], ['lixeira', 'Lixeira']];
+const ABAS = [['todos', 'Todos'], ['pedidos', 'Pedidos'], ['atrasados', 'Atrasados'], ['adesivos', 'Adesivos p/ produção'], ['correios', '📦 Correios'], ...ETAPAS.map(e => [e, NOMES_ETAPA[e]]), ['cancelado', 'Cancelados'], ['lixeira', 'Lixeira']];
 
 export async function montarLista(el, aba = 'todos', vivo) {
   titulo('Pedidos');
@@ -27,14 +27,16 @@ export async function montarLista(el, aba = 'todos', vivo) {
   // atrasado = passou do prazo e ainda está sendo feito (pronto só falta retirar, não conta)
   const estaAtrasado = f => f.prazo && f.prazo < hoje && !['pronto', 'entregue', 'cancelado', 'orcamento'].includes(f.etapa);
   const ehPedido = f => !['orcamento', 'cancelado'].includes(f.etapa);
+  const vaiCorreios = f => !!entregaCorreios(f) && !['entregue', 'cancelado'].includes(f.etapa);
   const conta = k => k === 'todos' ? fichas.filter(f => f.etapa !== 'cancelado').length
     : k === 'pedidos' ? fichas.filter(ehPedido).length
     : k === 'adesivos' ? fichas.filter(f => adesivoParaProducao(f, cfg.dias_adesivo)).length
+    : k === 'correios' ? fichas.filter(vaiCorreios).length
     : k === 'atrasados' ? fichas.filter(estaAtrasado).length : fichas.filter(f => f.etapa === k).length;
 
   el.innerHTML = `
     <div class="cabeca"><h2>${lixeira ? 'Lixeira' : 'Pedidos'}</h2><a class="btn btn-primario" href="#orcamento">${ICONE.mais.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4"')}Novo</a></div>
-    <div class="abas" id="pd-abas">${ABAS.filter(([k]) => k !== 'adesivos' || aba === 'adesivos' || conta('adesivos')).map(([k, n]) => `<button type="button" data-aba="${k}" aria-pressed="${k === aba}">${esc(n)}${k !== 'lixeira' && !lixeira ? ` (${conta(k)})` : ''}</button>`).join('')}</div>
+    <div class="abas" id="pd-abas">${ABAS.filter(([k]) => !['adesivos', 'correios'].includes(k) || aba === k || conta(k)).map(([k, n]) => `<button type="button" data-aba="${k}" aria-pressed="${k === aba}">${esc(n)}${k !== 'lixeira' && !lixeira ? ` (${conta(k)})` : ''}</button>`).join('')}</div>
     <label class="campo"><span>Buscar por nº, cliente ou OS do FpqSystem</span><input id="pd-busca" type="search" autocomplete="off"></label>
     ${lixeira ? '<p class="sub">Pedidos excluídos ficam aqui por 30 dias e depois somem.</p>' : ''}
     <div id="pd-lista"></div>`;
@@ -51,7 +53,8 @@ export async function montarLista(el, aba = 'todos', vivo) {
         if (aba === 'atrasados' && !estaAtrasado(f)) return false;
         if (aba === 'pedidos' && !ehPedido(f)) return false;
         if (aba === 'adesivos' && !adesivoParaProducao(f, cfg.dias_adesivo)) return false;
-        if (!['todos', 'atrasados', 'pedidos', 'adesivos'].includes(aba) && f.etapa !== aba) return false;
+        if (aba === 'correios' && !vaiCorreios(f)) return false;
+        if (!['todos', 'atrasados', 'pedidos', 'adesivos', 'correios'].includes(aba) && f.etapa !== aba) return false;
       }
       if (!t) return true;
       const c = cli.get(f.cliente_id);
@@ -73,12 +76,13 @@ export async function montarLista(el, aba = 'todos', vivo) {
           <span class="det"><span class="etapa etapa-${f.etapa}">${esc(NOMES_ETAPA[f.etapa])}</span>
           ${orcamentoVencido(f, cfg.validade_dias) ? '<span class="selo alerta">vencido</span>' : ''}
           ${adesivoParaProducao(f, cfg.dias_adesivo) ? '<span class="selo erro">mandar p/ produção</span>' : ''}
+          ${entregaCorreios(f) ? `<span class="selo correios">📦 Correios${f.etapa === 'pronto' ? ': despachar' : ''}</span>` : ''}
           ${f.prazo ? ` <span style="${atrasado ? 'color:var(--erro);font-weight:700' : ''}">prazo ${data(f.prazo)}</span>` : ''}
           ${f.os_fpq ? ` · OS ${esc(f.os_fpq)}` : ''}</span></span>
         <span class="fim"><span class="valor">${moeda(f.total_centavos)}</span>
           ${f.etapa !== 'orcamento' && f.etapa !== 'cancelado' ? `<br><span class="det" style="font-size:13px;color:${falta ? 'var(--alerta)' : 'var(--ok)'}">${falta ? 'falta ' + moeda(falta) : 'quitado'}</span>` : ''}</span>
       </a>${acoes}</li>`; }).join('')}</ul>`
-      : `<p class="vazio">${lixeira ? 'A lixeira está vazia.' : aba === 'atrasados' && !el.querySelector('#pd-busca').value.trim() ? 'Nenhum pedido atrasado.' : aba === 'adesivos' ? 'Nenhum adesivo esperando produção.' : 'Nenhum pedido aqui.'}</p>`;
+      : `<p class="vazio">${lixeira ? 'A lixeira está vazia.' : aba === 'atrasados' && !el.querySelector('#pd-busca').value.trim() ? 'Nenhum pedido atrasado.' : aba === 'adesivos' ? 'Nenhum adesivo esperando produção.' : aba === 'correios' ? 'Nenhum pedido para enviar pelos Correios.' : 'Nenhum pedido aqui.'}</p>`;
   };
   desenhar();
   el.querySelector('#pd-busca').addEventListener('input', desenhar);
@@ -127,6 +131,7 @@ export async function montarDetalhe(el, id, vivo) {
   ].filter(Boolean).join('');
 
   const pv = posvendaSituacao(ficha, cfg);
+  const ec = entregaCorreios(ficha);
   const quando = iso => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às') : '';
   const avisoPv = !pv ? '' : pv.tipo === 'enviado' ? `<p class="sub" style="margin-top:8px">🤖 Robô de pós-venda: mensagem enviada ${esc(quando(pv.quando))}.</p>`
     : pv.tipo === 'falhou' ? `<p class="aviso" style="margin-top:8px">🤖 O robô de pós-venda não conseguiu mandar: ${esc(pv.motivo)}. Use o botão "Pedir avaliação no Google".</p>`
@@ -147,6 +152,10 @@ export async function montarDetalhe(el, id, vivo) {
       ${orcamentoVencido(ficha, cfg.validade_dias) ? '<p class="aviso">Orçamento vencido: passou da validade.</p>' : ''}
       ${adesivoParaProducao(ficha, cfg.dias_adesivo) && !excluido ? `<div class="aviso aviso-adesivo"><b>Adesivo: mandar pra produção.</b> Já faz ${cfg.dias_adesivo} ${cfg.dias_adesivo == 1 ? 'dia' : 'dias'} ou mais que virou pedido${ficha.pedido_em ? ` (${data(ficha.pedido_em)})` : ''}. Pode pular a aprovação da arte.
         <button class="btn btn-primario btn-peq" data-etapa="producao" style="margin-top:8px">Mandar pra Produção ▶</button></div>` : ''}
+      ${ec && !excluido ? `<div class="aviso aviso-correios"><b>📦 Entrega pelos Correios</b>${ec.detalhe ? ` · ${esc(ec.detalhe)}` : ''}
+        <p class="end-correios">${esc(c.nome)}<br>${esc(ec.endereco || 'Endereço não informado')}${ec.cep ? `<br>CEP ${esc(ec.cep)}` : ''}</p>
+        <div class="botoes"><button type="button" class="btn btn-peq" id="pd-copiar-end">Copiar endereço</button>
+          <a class="btn btn-peq" href="https://app.melhorenvio.com.br/calculadora" target="_blank" rel="noopener">Gerar etiqueta no Melhor Envio</a></div></div>` : ''}
       ${excluido ? '' : `<div class="botoes">
         ${cancelado ? '<button class="btn" data-etapa="orcamento">Reabrir como orçamento</button>' : `
           ${idx > 0 ? `<button class="btn" data-etapa="${ETAPAS[idx - 1]}">◀ ${NOMES_ETAPA[ETAPAS[idx - 1]]}</button>` : ''}
@@ -226,6 +235,11 @@ export async function montarDetalhe(el, id, vivo) {
     try { await excluir('pagamentos', b.dataset.excluirPag); avisar('Pagamento excluído'); recarregar(); }
     catch (err) { avisar(err.message, 'erro'); }
   }));
+  // endereço pronto pra colar na etiqueta (nome, rua e CEP, um por linha)
+  el.querySelector('#pd-copiar-end')?.addEventListener('click', async () => {
+    const txt = [c.nome, ec.endereco, ec.cep && `CEP ${ec.cep}`, c.whatsapp && `Tel. ${c.whatsapp}`].filter(Boolean).join('\n');
+    try { await navigator.clipboard.writeText(txt); avisar('Endereço copiado'); } catch { avisar('Não deu para copiar. Selecione o endereço e copie.', 'erro'); }
+  });
   // mandou a avaliação pelo botão: o robô de pós-venda não manda de novo
   el.querySelector('[data-avaliacao]')?.addEventListener('click', () => {
     if (pv?.tipo === 'agendado') atualizar('fichas', ficha.id, { posvenda_status: 'manual' }).catch(() => {});

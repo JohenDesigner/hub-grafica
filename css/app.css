@@ -107,6 +107,7 @@ svg{display:block}
 .selo.alerta{background:var(--t-alerta);color:var(--alerta)}
 .selo.erro{background:var(--t-erro);color:var(--erro)}
 .selo.ok{background:var(--t-ok);color:var(--ok)}
+.selo.correios{background:#fff3e0;color:#b45309}
 .etapa{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap}
 .etapa-orcamento{background:var(--t-azul);color:var(--azul)}
 .etapa-sinal{background:var(--t-amarelo);color:var(--alerta)}
@@ -426,3 +427,7 @@ body.com-painel{overflow:hidden}
 .acoes-linha .icone-btn:hover{color:var(--texto)}
 .acoes-linha .icone-btn.perigo:hover{color:var(--erro);border-color:color-mix(in srgb,var(--erro) 40%,var(--linha))}
 .aviso-adesivo{background:var(--t-erro);color:var(--erro);margin-top:10px}.aviso-adesivo .btn{display:flex}
+/* pedido que vai pelos Correios (endereço vem do pedido do site) */
+.aviso-correios{background:#fff3e0;color:#7c2d12;margin-top:10px}
+.aviso-correios .end-correios{margin:8px 0;color:var(--texto);font-size:15px;line-height:1.45;user-select:all}
+.aviso-correios .botoes{margin-top:6px}

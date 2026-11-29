@@ -124,3 +124,21 @@ export function posvendaSituacao(f, cfg = {}) {
   const desde = Date.parse(f.etapa_em);
   return { tipo: 'agendado', quando: Number.isNaN(desde) ? null : new Date(desde + horas * 3600e3).toISOString(), horas };
 }
+
+// Entrega pelos Correios: o pedido do site grava nas observações "Entrega: Correios …" e "Endereço: … (CEP 00000-000)".
+// Pedido feito no hub também vale, se Johen escrever essas duas linhas. Devolve null quando é retirada na loja.
+export function entregaCorreios(f) {
+  const t = String(f?.observacoes || '');
+  const m = t.match(/^Entrega: Correios(.*)$/m);
+  if (!m) return null;
+  const e = t.match(/^Endereço: (.+)$/m);
+  const linha = e ? e[1].trim() : '';
+  return {
+    servico: (m[1].match(/^\s*(PAC|SEDEX)\b/i) || [])[1]?.toUpperCase() || '',
+    detalhe: m[1].replace(/^[\s,]+/, '').trim(),            // "SEDEX (R$ 28,85, 3 dias úteis…)" ou "frete a combinar no WhatsApp"
+    endereco: linha.replace(/\s*\(CEP [^)]*\)\s*$/, ''),
+    cep: (linha.match(/CEP (\d{5}-?\d{3})/) || [])[1] || ''
+  };
+}
+// pedido pronto que vai pelos Correios: falta despachar (não é "esperando retirada")
+export const paraDespachar = f => f.etapa === 'pronto' && !f.excluido_em && !!entregaCorreios(f);
