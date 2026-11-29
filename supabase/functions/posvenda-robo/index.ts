@@ -101,6 +101,30 @@ Deno.serve(async (req) => {
       ]);
       return json({ numero: num.d, modelos: modelos.d });
     }
+    // perfil comercial do número oficial (recado, descrição, endereço, e-mail, sites, categoria e foto)
+    if (acao === "perfil") {
+      return json(await meta(`${PHONE_ID}/whatsapp_business_profile?fields=about,address,description,email,profile_picture_url,websites,vertical`));
+    }
+    if (acao === "perfil_salvar") {
+      const corpo = await req.json().catch(() => ({}));
+      const { foto_url, ...campos } = corpo || {};
+      let fotoInfo: unknown = null;
+      if (foto_url) {
+        const token = Deno.env.get("WHATSAPP_TOKEN")!;
+        const img = await fetch(foto_url);
+        const tipo = img.headers.get("content-type") || "image/jpeg";
+        const bytes = new Uint8Array(await img.arrayBuffer());
+        const dbg = await meta(`debug_token?input_token=${token}`);
+        const app = dbg.d?.data?.app_id;
+        const ses = await meta(`${app}/uploads?file_name=perfil&file_length=${bytes.length}&file_type=${encodeURIComponent(tipo)}`, { method: "POST" });
+        const up = await fetch(`${G}/${ses.d?.id}`, { method: "POST", headers: { Authorization: `OAuth ${token}`, file_offset: "0" }, body: bytes })
+          .then(async (r) => ({ ok: r.ok, d: await r.json() }));
+        fotoInfo = { app, sessao: ses.d, envio: up.d };
+        if (up.d?.h) campos.profile_picture_handle = up.d.h;
+      }
+      const r = await meta(`${PHONE_ID}/whatsapp_business_profile`, { method: "POST", body: JSON.stringify({ messaging_product: "whatsapp", ...campos }) });
+      return json({ perfil: r, foto: fotoInfo });
+    }
     if (acao === "criar_modelo") {
       const r = await meta(`${WABA_ID}/message_templates`, {
         method: "POST",
