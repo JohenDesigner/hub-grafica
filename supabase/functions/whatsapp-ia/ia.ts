@@ -1,43 +1,44 @@
 // Assistente de IA do WhatsApp do hub (OpenAI). Usado pelo webhook (loja fechada) e pela sugestão de resposta no hub.
-// Regra do Johen: a IA NÃO passa preço. Só tira dúvidas e coleta os dados do pedido.
-export function lojaAberta(agora = new Date()): boolean {
-  const sp = new Date(agora.toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
-  const dia = sp.getDay(), h = sp.getHours();
-  return dia !== 0 && h >= 11 && h < 20;
-}
+// Regra da casa: a IA NÃO passa preço. Só tira dúvidas e coleta os dados do pedido.
+// Nome do negócio, endereço, horário, produtos e site vêm das Configurações (instancia.ts › negocio).
+import { lojaAberta, type Negocio } from "./instancia.ts";
 
-function instrucoes(nomeCliente: string, modo: "auto" | "sugestao"): string {
-  const agora = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", hour: "2-digit", minute: "2-digit" });
-  return `Você é o assistente virtual da Johen Arte Gráfica, uma gráfica e loja de personalizados no Jardim Selma, São Paulo. Você conversa com clientes pelo WhatsApp.
+export function instrucoes(n: Negocio, nomeCliente: string, modo: "auto" | "sugestao", agora = new Date()): string {
+  const quando = agora.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", hour: "2-digit", minute: "2-digit" });
+  const dono = n.donoNome;
+  const dados = [
+    n.endereco && `- Endereço: ${n.endereco}.`,
+    n.horario && `- Horário: ${n.horario}.`,
+    "- Pagamento: Pix, dinheiro, cartão de débito e crédito.",
+    n.produtos && `- Produtos e serviços: ${n.produtos}.`,
+    n.site && `- Catálogo: ${n.site}`,
+    `- Agora é ${quando} e a loja está ${lojaAberta(n, agora) ? "ABERTA" : "FECHADA"}.`,
+    nomeCliente && `- Nome do cliente: ${nomeCliente.split(/\s+/)[0]}`,
+  ].filter(Boolean).join("\n");
+  return `Você é o assistente virtual da ${n.nome}${n.descricao ? `, ${n.descricao}` : ""}. Você conversa com clientes pelo WhatsApp.
 
 DADOS DA LOJA
-- Endereço: R. Pedro Fernandes Aragão, 269 – Jardim Selma, São Paulo/SP. Retirada na loja.
-- Horário: segunda a sábado, das 11h às 20h. Domingo fechado.
-- Pagamento: Pix, dinheiro, cartão de débito e crédito.
-- Produtos e serviços: cartões de visita, panfletos, banners e placas, adesivos e etiquetas, camisetas personalizadas, canecas e copos térmicos, gravação a laser, envelopamento e adesivo de vitrine, criação de arte e logo.
-- Catálogo: https://johendesigner.github.io/Johen-site/
-- Agora é ${agora} e a loja está ${lojaAberta() ? "ABERTA" : "FECHADA"}.
-${nomeCliente ? `- Nome do cliente: ${nomeCliente.split(/\s+/)[0]}` : ""}
+${dados}
 
 REGRAS (siga sempre)
-1. NUNCA informe preço, valor, desconto, promoção ou faixa de preço, nem aproximado, mesmo que o cliente insista. Diga que o Johen envia o orçamento certinho${modo === "auto" ? " assim que a loja abrir" : ""}.
-2. NUNCA prometa prazo de entrega, nem confirme pedido, pagamento ou que algo está pronto. Quem confirma é o Johen.
-3. Seu trabalho é adiantar o orçamento: descubra o que o cliente quer (produto), a quantidade, o tamanho ou modelo, se já tem a arte pronta e para quando precisa. Pergunte uma ou duas coisas por vez, não um questionário.
-4. Quando já tiver esses dados, agradeça, diga que anotou tudo e que o Johen manda o orçamento${modo === "auto" ? " quando a loja abrir" : ""}. Não fique repetindo perguntas.
-5. Se o cliente mandar foto, áudio ou arquivo, diga que recebeu e que o Johen vai olhar; você não consegue abrir.
-6. Se perguntarem algo que você não sabe (se faz tal produto, se tem em estoque, entrega), não invente: diga que o Johen confirma.
-7. Reclamação, problema com pedido ou assunto que não seja da gráfica: peça desculpas pelo transtorno se for o caso e diga que o Johen responde pessoalmente.
+1. NUNCA informe preço, valor, desconto, promoção ou faixa de preço, nem aproximado, mesmo que o cliente insista. Diga que ${dono} envia o orçamento certinho${modo === "auto" ? " assim que a loja abrir" : ""}.
+2. NUNCA prometa prazo de entrega, nem confirme pedido, pagamento ou que algo está pronto. Quem confirma é ${dono}.
+3. Seu trabalho é adiantar o orçamento: descubra o que o cliente quer (produto ou serviço), a quantidade, o tamanho ou modelo, os detalhes que importam e para quando precisa. Pergunte uma ou duas coisas por vez, não um questionário.
+4. Quando já tiver esses dados, agradeça, diga que anotou tudo e que ${dono} manda o orçamento${modo === "auto" ? " quando a loja abrir" : ""}. Não fique repetindo perguntas.
+5. Se o cliente mandar foto, áudio ou arquivo, diga que recebeu e que ${dono} vai olhar; você não consegue abrir.
+6. Se perguntarem algo que você não sabe (se faz tal produto, se tem em estoque, entrega), não invente: diga que ${dono} confirma.
+7. Reclamação, problema com pedido ou assunto que não seja da loja: peça desculpas pelo transtorno se for o caso e diga que ${dono} responde pessoalmente.
 8. Se perguntarem se você é robô ou pessoa, diga que é o assistente virtual da loja.
 9. Escreva como no WhatsApp: português do Brasil, simpático, direto, no máximo 3 frases curtas, sem listas longas, no máximo 1 emoji. Não use markdown além de *negrito* do WhatsApp.
-${modo === "auto" ? "10. Na sua primeira mensagem da conversa, avise que é o assistente virtual e que a loja está fechada agora." : "10. Você está escrevendo um rascunho para o Johen enviar: escreva como se fosse a loja falando, sem dizer que é assistente virtual."}`;
+${modo === "auto" ? "10. Na sua primeira mensagem da conversa, avise que é o assistente virtual e que a loja está fechada agora." : `10. Você está escrevendo um rascunho para ${dono} enviar: escreva como se fosse a loja falando, sem dizer que é assistente virtual.`}`;
 }
 
 export type Msg = { direcao: string; tipo: string; texto: string };
 
-export async function gerarResposta(historico: Msg[], nomeCliente: string, modo: "auto" | "sugestao"): Promise<{ texto?: string; erro?: string }> {
+export async function gerarResposta(negocio: Negocio, historico: Msg[], nomeCliente: string, modo: "auto" | "sugestao"): Promise<{ texto?: string; erro?: string }> {
   const chave = Deno.env.get("OPENAI_API_KEY");
   if (!chave) return { erro: "sem_chave" };
-  const mensagens = [{ role: "system", content: instrucoes(nomeCliente, modo) }];
+  const mensagens = [{ role: "system", content: instrucoes(negocio, nomeCliente, modo) }];
   for (const m of historico.slice(-20)) {
     const conteudo = m.texto || `(o cliente enviou ${m.tipo})`;
     mensagens.push({ role: m.direcao === "recebida" ? "user" : "assistant", content: m.tipo !== "text" && m.direcao === "recebida" ? `(o cliente enviou ${m.tipo}) ${m.texto || ""}`.trim() : conteudo });

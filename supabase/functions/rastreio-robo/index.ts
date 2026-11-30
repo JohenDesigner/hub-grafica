@@ -1,15 +1,17 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { lerInstancia } from "./instancia.ts";
 
 // Robô de rastreio: a cada 2 h (pg_cron) olha os pedidos com código de rastreio que ainda não estão "Entregue",
 // pergunta ao Melhor Envio se a etiqueta foi entregue e, se foi, muda o pedido pra Entregue.
 // Isso dispara o robô de pós-venda (posvenda-robo) X horas depois, como se o Johen tivesse marcado na mão.
 // Só funciona com etiqueta comprada no Melhor Envio (a busca é na conta dele). Postado no balcão dos Correios: continua manual.
 // Docs: GET /api/v2/me/orders/search?q=<rastreio> → [{ tracking, self_tracking, status, delivered_at, ... }]
-const DONO = "50410c1d-9121-4a7e-8daf-21ebc6d8157b";
 const ME = "https://melhorenvio.com.br/api/v2/me";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const json = (d: unknown, status = 200) => Response.json(d, { status });
+// o Melhor Envio pede nome e e-mail de contato de quem chama
+const agente = (n: { nome: string; email: string }) => `${n.nome.normalize("NFD").replace(/[̀-ͯ]/g, "")}${n.email ? ` (${n.email})` : ""}`;
 
 export function etiquetaDoCodigo(lista: unknown, codigo: string) {
   const arr = Array.isArray(lista) ? lista : (lista && typeof lista === "object" ? Object.values(lista as Record<string, unknown>) : []);
@@ -22,6 +24,7 @@ export function dataBr(iso: string) {
 }
 
 async function rodar() {
+  const { dono: DONO, negocio } = await lerInstancia(sb);
   const token = Deno.env.get("MELHOR_ENVIO_RASTREIO");
   if (!token) return { pulou: "sem chave MELHOR_ENVIO_RASTREIO" };
   const { data: fichas, error } = await sb.from("fichas").select("id, numero, rastreio, observacoes")
@@ -32,7 +35,7 @@ async function rodar() {
   for (const f of fichas || []) {
     const codigo = String(f.rastreio).toUpperCase();
     const r = await fetch(`${ME}/orders/search?q=${encodeURIComponent(codigo)}`, {
-      headers: { Accept: "application/json", Authorization: `Bearer ${token}`, "User-Agent": "Johen Arte Grafica (johenartegrafica@gmail.com)" },
+      headers: { Accept: "application/json", Authorization: `Bearer ${token}`, "User-Agent": agente(negocio) },
     });
     if (r.status === 401 || r.status === 403) return { erro: "chave do Melhor Envio recusada (" + r.status + ")", feitos };
     if (!r.ok) { feitos.push({ numero: f.numero, status: "nao_achou", http: r.status }); continue; }
@@ -53,10 +56,11 @@ Deno.serve(async (req) => {
   if (!k?.chave || req.headers.get("x-robo-chave") !== k.chave) return json({ erro: "Sem permissao" }, 403);
   // ?acao=checar: confere se a chave do Melhor Envio é aceita (busca um código que não existe)
   if (new URL(req.url).searchParams.get("acao") === "checar") {
+    const { negocio } = await lerInstancia(sb);
     const token = Deno.env.get("MELHOR_ENVIO_RASTREIO");
     if (!token) return json({ chave: "faltando" });
     const r = await fetch(`${ME}/orders/search?q=AA000000000BR`, {
-      headers: { Accept: "application/json", Authorization: `Bearer ${token}`, "User-Agent": "Johen Arte Grafica (johenartegrafica@gmail.com)" },
+      headers: { Accept: "application/json", Authorization: `Bearer ${token}`, "User-Agent": agente(negocio) },
     });
     const corpo = (await r.text()).slice(0, 200);
     return json({ chave: r.status === 401 || r.status === 403 ? "recusada" : "aceita", http: r.status, corpo });

@@ -1,8 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { gerarResposta, temPreco } from "./ia.ts";
+import { lerInstancia } from "./instancia.ts";
 
 // Sugere uma resposta para a conversa aberta no hub (não envia nada).
-const DONO = "50410c1d-9121-4a7e-8daf-21ebc6d8157b";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -20,6 +20,7 @@ const MENSAGEM: Record<string, string> = {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return resp({ erro: "metodo" }, 405);
+  const { dono: DONO, negocio } = await lerInstancia(sb);
   const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   // chamada interna do webhook (loja fechada) usa a chave de serviço; do hub, o login do dono
   const interno = jwt === Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -38,7 +39,7 @@ Deno.serve(async (req) => {
   const historico = (msgs || []).reverse();
   if (!historico.length) return resp({ erro: "vazio", mensagem: "Ainda não há mensagens nesta conversa." }, 400);
 
-  const r = await gerarResposta(historico, cli.nome || "", interno && corpo.modo === "auto" ? "auto" : "sugestao");
+  const r = await gerarResposta(negocio, historico, cli.nome || "", interno && corpo.modo === "auto" ? "auto" : "sugestao");
   if (!r.texto) return resp({ erro: r.erro, mensagem: MENSAGEM[r.erro || ""] || "A IA não conseguiu responder agora. Tente de novo." }, 502);
   if (temPreco(r.texto)) return resp({ erro: "preco", mensagem: "A IA tentou passar um valor e a resposta foi bloqueada. Escreva você mesmo esta resposta." }, 422);
   return resp({ ok: true, texto: r.texto });

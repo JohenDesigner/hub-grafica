@@ -1,3 +1,4 @@
+import { APP } from './config.js';
 // Peças de interface usadas por todas as telas.
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
@@ -74,7 +75,7 @@ export function atualizarPendentes(n) {
 
 export function titulo(t) {
   document.getElementById('titulo').textContent = t;
-  document.title = `${t} · Hub Johen`;
+  document.title = `${t} · ${APP.nome}`;
 }
 
 const carregados = {};

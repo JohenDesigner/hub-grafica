@@ -1,4 +1,6 @@
-export const URL_CATALOGO = 'https://johendesigner.github.io/Johen-site/dados/produtos.json';
+import { NEGOCIO_PADRAO } from './config.js';
+// endereço do catálogo de preços do site do cliente (Configurações › catalogo_url; vazio = sem catálogo do site)
+export const URL_CATALOGO = NEGOCIO_PADRAO.catalogo_url || '';
 export const NOMES_CATEGORIA = { cartoes: 'Cartões de Visita', panfletos: 'Panfletos', banners: 'Banners e Placas',
   adesivos: 'Adesivos e Etiquetas', camisetas: 'Camisetas', canecas: 'Canecas e Térmicos', balcao: 'Balcão (impressão e cópia)', extras: 'Meus produtos' };
 const CACHE = 'hub_catalogo';
@@ -23,9 +25,10 @@ export function catalogoDoSite(json) {
 }
 
 // Lê o catálogo do site; sem internet usa a última cópia guardada.
-export async function carregarCatalogo({ forcar = false } = {}) {
+export async function carregarCatalogo({ forcar = false, url = URL_CATALOGO } = {}) {
+  if (!url) return { lista: [], quando: null, offline: false, semCatalogo: true };
   try {
-    const r = await fetch(URL_CATALOGO + (forcar ? `?t=${Date.now()}` : ''), { cache: forcar ? 'no-store' : 'default' });
+    const r = await fetch(url + (forcar ? `?t=${Date.now()}` : ''), { cache: forcar ? 'no-store' : 'default' });
     if (!r.ok) throw new Error(r.status);
     const lista = catalogoDoSite(await r.json());
     try { localStorage.setItem(CACHE, JSON.stringify({ quando: new Date().toISOString(), lista })); } catch {}

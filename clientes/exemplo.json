@@ -1,0 +1,29 @@
+{
+  "id": "nome-do-cliente",
+  "supabase": { "ref": "codigo-do-projeto-no-supabase" },
+  "dono": { "email": "dono@email.com", "senha_inicial": "troque-no-primeiro-acesso" },
+  "app": { "nome": "Hub Nome do Negócio", "cor": "#E8650A" },
+  "hub_url": "https://usuario-github.github.io/hub-nome-do-cliente/",
+  "site_origens": ["https://site-do-cliente.com.br"],
+  "cupons": {},
+  "whatsapp": { "phone_id": "", "waba_id": "" },
+  "negocio": {
+    "ramo": "grafica",
+    "nome": "Nome do Negócio",
+    "dono_nome": "Fulano",
+    "descricao": "uma gráfica no bairro X, cidade Y",
+    "produtos_texto": "o que o negócio vende, separado por vírgula",
+    "cnpj": "",
+    "endereco": "Rua, número – bairro, cidade/UF",
+    "whatsapp": "(11) 90000-0000",
+    "instagram": "@perfil",
+    "email": "contato@negocio.com.br",
+    "horario": "segunda a sexta, das 9h às 18h",
+    "abre_hora": 9, "fecha_hora": 18, "dias_abertos": [1, 2, 3, 4, 5],
+    "pix": "chave-pix",
+    "recebedor": "NOME QUE APARECE NO PIX",
+    "site": "",
+    "catalogo_url": "",
+    "link_avaliacao": ""
+  }
+}

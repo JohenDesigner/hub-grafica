@@ -1,3 +1,4 @@
+import { NEGOCIO_PADRAO } from './config.js';
 import { moeda, data, telefoneWa } from './formato.js';
 import { calcularItem, entregaCorreios, linkRastreio } from './calc.js';
 import { resumoProdutos } from './resumo.js';
@@ -28,8 +29,8 @@ export function citar(texto) {
   }).join('\n');
 }
 
-// Link que abre direto a caixa de avaliação do perfil da Johen no Google.
-export const LINK_AVALIACAO = 'https://g.page/r/CWKTHinBP02gEAE/review';
+// Link que abre direto a caixa de avaliação do perfil do negócio no Google (Configurações; padrão no js/config.js).
+export const LINK_AVALIACAO = NEGOCIO_PADRAO.link_avaliacao;
 
 export const PADRAO = {
   orcamento: '🧾 *ORÇAMENTO Nº {numero}* — {grafica}\nOlá, {cliente}!\n\n{itens}\n\n💰 Total: *{total}*\n💳 Sinal (50%): *{sinal}*\n📅 Prazo: {prazo}\n⏳ Válido até: {validade}\n\n🔑 Pix (e-mail): {pix}\n👤 Recebedor: {recebedor} — confira o nome antes de pagar.\n\n📎 Pra começar a produção, me mande aqui o comprovante do sinal de 50%.',
@@ -55,18 +56,18 @@ export function mensagem(tipo, { ficha, cliente, cfg = {}, saldo = 0 }) {
     cliente: (cliente.nome || '').split(' ')[0],
     numero: ficha.numero ?? '',
     produtos: resumoProdutos(ficha.itens, cliente.nome),
-    grafica: cfg.nome || 'Johen Arte Grafica',
+    grafica: cfg.nome || NEGOCIO_PADRAO.nome,
     itens: (ficha.itens || []).map(linhaItem).join('\n'),
     total: moeda(ficha.total_centavos),
     sinal: moeda(Math.round((ficha.total_centavos || 0) / 2)),
     prazo: ficha.prazo ? data(ficha.prazo) : 'a combinar',
     validade: data(validade.toISOString()),
     pix: cfg.pix || '',
-    recebedor: cfg.recebedor || 'JOSÉ HENRIQUE',
+    recebedor: cfg.recebedor || NEGOCIO_PADRAO.recebedor,
     endereco: cfg.endereco || '',
     horario: cfg.horario || '',
     saldo: moeda(saldo),
-    avaliacao: LINK_AVALIACAO,
+    avaliacao: cfg.link_avaliacao || LINK_AVALIACAO,
     rastreio: ficha.rastreio || '',
     rastreio_link: linkRastreio(ficha.rastreio),
     falta: saldo > 0 ? `\n💰 Falta pagar: *${moeda(saldo)}*` : ''

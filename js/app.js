@@ -3,6 +3,7 @@ import { usuarioAtual, entrar, chamar, aoMudarPendentes, pendentes, enviarPenden
 import { atualizarPendentes, abrirModal, fecharModal, avisar } from './ui.js';
 import { iniciar, registrar } from './rotas.js';
 import { abrirWa } from './whatsapp.js';
+import { aplicarRamo } from './ramos.js';
 import * as inicio from './telas/inicio.js';
 import * as orcamento from './telas/orcamento.js';
 import * as pedidos from './telas/pedidos.js';
@@ -122,6 +123,8 @@ async function começar() {
   atualizarPendentes(pendentes());
   enviarPendentes();
   chamar('limpa_lixeira');
+  // nomes das etapas do ramo deste negócio (gráfica, confeitaria, oficina…) antes de desenhar qualquer tela
+  try { aplicarRamo(await configuracoes.carregarCfg()); } catch { /* sem internet: fica o padrão */ }
   iniciar();
   ligarBalcao();
   conversas.ouvirMensagens();

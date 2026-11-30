@@ -4,27 +4,27 @@ import { PADRAO } from '../whatsapp.js';
 import { esc, avisar, titulo, lerForm, confirmar, ICONE } from '../ui.js';
 import { exportarPlanilha } from '../exportar.js';
 import { estadoPush, ativarPush, desativarPush, testarLembrete } from '../lembrete.js';
+import { NEGOCIO_PADRAO } from '../config.js';
+import { RAMOS, ramoDe, nomesEtapas, ETAPAS_MEIO, NOMES_BASE, aplicarRamo } from '../ramos.js';
 
+const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const ETAPAS_EDITAVEIS = [...ETAPAS_MEIO, 'pronto', 'entregue'];
+
+// dados do negócio: o padrão vem do arquivo da instalação (js/config.js); o que o cliente salvar aqui vale mais
 export const PADRAO_CFG = {
-  nome: 'Johen Arte Grafica',
-  cnpj: '65.480.613/0001-19',
-  endereco: 'R. Pedro Fernandes Aragão, 269 – Jardim Selma, São Paulo/SP',
-  whatsapp: '(11) 98287-7142',
-  instagram: '@johen_artgrafica',
-  horario: 'segunda a sábado, das 11h às 20h',
-  pix: 'johenartegrafica@gmail.com',
-  recebedor: 'JOSÉ HENRIQUE',
+  ...NEGOCIO_PADRAO,
   logo: '',
   validade_dias: 7,
   dias_adesivo: 3,   // adesivo vai pra produção X dias depois de virar pedido, mesmo sem aprovação da arte
   posvenda_ativo: true, // robô de pós-venda manda mensagem sozinho depois do Entregue
   pronto_auto: true,
-  lembrete_whatsapp: true, // robô de lembrete (9h e 15h) manda as pendências no WhatsApp da Johen
+  lembrete_whatsapp: true, // robô de lembrete (9h e 15h) manda as pendências no WhatsApp do dono
   lembrete_push: true,     // …e notificação nos aparelhos ativados
   lembrete_horas: [9, 15],
-  lembrete_numero: '',     // vazio = usa o WhatsApp da gráfica    // robô avisa o cliente sozinho quando o pedido vira Pronto
+  lembrete_numero: '',     // vazio = usa o WhatsApp do negócio
   horas_posvenda: 3,    // quantas horas depois do Entregue
-  validade_chave_frete: '2027-11-29', // token "Johen" do Melhor Envio (frete automático do site), criado em 29/11/2026
+  etapas_nomes: {},     // nomes das etapas trocados pelo cliente (o resto vem do ramo, js/ramos.js)
+  etapas_ocultas: [],   // etapas do meio que este negócio não usa
   textos: {},
   respostas: null   // respostas prontas das Conversas (null = usa as padrão)
 };
@@ -77,13 +77,31 @@ export function lerHoras(txt) {
 const NOMES_TEXTO = { orcamento: 'Orçamento', arte: 'Arte para aprovar', pronto: 'Pedido pronto', pronto_correios: 'Pedido pronto (vai pelos Correios)', postagem: 'Pedido postado (código de rastreio)', avaliacao: 'Pedir avaliação no Google (pedido entregue)', cobranca: 'Cobrança' };
 const MARCADORES = '{cliente} {produtos} {numero} {itens} {total} {sinal} {prazo} {validade} {pix} {recebedor} {endereco} {horario} {saldo} {grafica} {avaliacao} {rastreio} {rastreio_link}';
 
+// campos de "Dados do negócio" e "Ramo e etapas" do formulário → configurações
+export function lerNegocio(d) {
+  const ramo = RAMOS[d.ramo] ? d.ramo : 'grafica';
+  const base = nomesEtapas({ ramo });
+  const etapas_nomes = {};
+  for (const k of ETAPAS_EDITAVEIS) { const v = String(d['etapa_' + k] || '').trim(); if (v && v !== base[k]) etapas_nomes[k] = v.slice(0, 40); }
+  const hora = (v, padrao, min, max) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : padrao; };
+  const abre = hora(d.abre_hora, 9, 0, 23), fecha = hora(d.fecha_hora, 18, 1, 24);
+  return {
+    ramo, etapas_nomes, etapas_ocultas: ETAPAS_MEIO.filter(k => !d['usa_' + k]),
+    dias_abertos: [0, 1, 2, 3, 4, 5, 6].filter(i => d['dia_' + i]),
+    abre_hora: abre, fecha_hora: Math.max(fecha, abre + 1),
+    dono_nome: String(d.dono_nome || '').trim(), email: String(d.email || '').trim(),
+    descricao: String(d.descricao || '').trim(), produtos_texto: String(d.produtos_texto || '').trim(),
+    site: String(d.site || '').trim(), link_avaliacao: String(d.link_avaliacao || '').trim(), catalogo_url: String(d.catalogo_url || '').trim()
+  };
+}
+
 export async function montar(el) {
   titulo('Configurações');
   const cfg = await carregarCfg();
   el.innerHTML = `
     <form id="f-cfg" class="cartao">
-      <h3>Dados da gráfica</h3>
-      <p class="sub">Aparecem no PDF do orçamento e nas mensagens de WhatsApp.</p>
+      <h3>Dados do negócio</h3>
+      <p class="sub">Aparecem no PDF do orçamento, nas mensagens de WhatsApp e no que a IA responde.</p>
       <label class="campo"><span>Nome</span><input name="nome" value="${esc(cfg.nome)}" required></label>
       <div class="grade-2">
         <label class="campo"><span>CNPJ</span><input name="cnpj" value="${esc(cfg.cnpj)}"></label>
@@ -95,7 +113,27 @@ export async function montar(el) {
         <label class="campo"><span>Chave Pix</span><input name="pix" value="${esc(cfg.pix)}"></label>
         <label class="campo"><span>Nome do recebedor do Pix</span><input name="recebedor" value="${esc(cfg.recebedor)}"></label>
       </div>
-      <label class="campo"><span>Horário</span><input name="horario" value="${esc(cfg.horario)}"></label>
+      <label class="campo"><span>Horário (como aparece pro cliente)</span><input name="horario" value="${esc(cfg.horario)}" placeholder="segunda a sábado, das 9h às 18h"></label>
+      <div class="campo"><span>Dias e horas em que a loja atende (fora disso a IA responde no WhatsApp)</span>
+        <div class="botoes" id="cfg-dias">${DIAS_SEMANA.map((d, i) => `<label class="campo-linha" style="gap:4px;align-items:center"><input type="checkbox" name="dia_${i}" ${(cfg.dias_abertos || []).map(Number).includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</div>
+        <div class="grade-2"><label class="campo"><span>Abre às (hora)</span><input name="abre_hora" type="number" min="0" max="23" value="${esc(cfg.abre_hora ?? 9)}" inputmode="numeric"></label>
+          <label class="campo"><span>Fecha às (hora)</span><input name="fecha_hora" type="number" min="1" max="24" value="${esc(cfg.fecha_hora ?? 18)}" inputmode="numeric"></label></div></div>
+      <div class="grade-2">
+        <label class="campo"><span>Nome do responsável (a IA fala "o Fulano te manda o orçamento")</span><input name="dono_nome" value="${esc(cfg.dono_nome || '')}"></label>
+        <label class="campo"><span>E-mail do negócio</span><input name="email" type="email" value="${esc(cfg.email || '')}"></label>
+      </div>
+      <label class="campo"><span>O que é o negócio (pra IA): "uma gráfica no bairro X"</span><input name="descricao" value="${esc(cfg.descricao || '')}"></label>
+      <label class="campo"><span>Produtos e serviços (pra IA)</span><textarea name="produtos_texto" rows="2">${esc(cfg.produtos_texto || '')}</textarea></label>
+      <div class="grade-2">
+        <label class="campo"><span>Site / catálogo</span><input name="site" type="url" value="${esc(cfg.site || '')}" placeholder="https://"></label>
+        <label class="campo"><span>Link de avaliação no Google</span><input name="link_avaliacao" type="url" value="${esc(cfg.link_avaliacao || '')}" placeholder="https://g.page/r/…/review"></label>
+      </div>
+      <label class="campo"><span>Preços do site (arquivo produtos.json; vazio = sem catálogo do site)</span><input name="catalogo_url" type="url" value="${esc(cfg.catalogo_url || '')}" placeholder="https://…/produtos.json"></label>
+
+      <h3 style="margin-top:20px">Ramo e etapas dos pedidos</h3>
+      <p class="sub">O ramo dá o nome das etapas. Você pode trocar qualquer nome e desmarcar as etapas que seu negócio não usa.</p>
+      <label class="campo"><span>Ramo do negócio</span><select name="ramo" id="cfg-ramo">${Object.entries(RAMOS).map(([k, r]) => `<option value="${k}" ${(cfg.ramo || 'grafica') === k ? 'selected' : ''}>${esc(r.nome)}</option>`).join('')}</select></label>
+      <div id="cfg-etapas"></div>
       <label class="campo"><span>Validade do orçamento (dias)</span><input name="validade_dias" type="number" min="1" max="90" value="${esc(cfg.validade_dias)}" inputmode="numeric"></label>
       <label class="campo"><span>Adesivos: mandar pra produção depois de quantos dias do pedido</span><input name="dias_adesivo" type="number" min="1" max="60" value="${esc(cfg.dias_adesivo)}" inputmode="numeric"></label>
       <p class="sub">Passado esse prazo, o hub avisa pra mandar o adesivo pra produção, mesmo sem a aprovação da arte.</p>
@@ -129,7 +167,7 @@ export async function montar(el) {
           <img id="cfg-logo" src="${esc(cfg.logo || 'img/logo-wordmark.webp')}" alt="" style="height:40px;max-width:160px;object-fit:contain;background:#fff;border-radius:8px;padding:4px">
           <input type="file" id="cfg-logo-arq" accept="image/png,image/jpeg,image/webp" style="flex:1;min-width:0">
         </div>
-        <button type="button" class="btn btn-peq" id="cfg-logo-padrao" ${cfg.logo ? '' : 'hidden'}>Usar a logo da Johen</button>
+        <button type="button" class="btn btn-peq" id="cfg-logo-padrao" ${cfg.logo ? '' : 'hidden'}>Usar a logo padrão</button>
       </div>
       <h3 style="margin-top:20px">Mensagens de WhatsApp</h3>
       <p class="sub">Marcadores que viram dados: ${esc(MARCADORES)}</p>
@@ -193,6 +231,21 @@ export async function montar(el) {
     avisar(`${w} · ${p}`, r.whatsapp?.ok || r.push?.ok ? undefined : 'erro');
   }));
 
+  // etapas: o nome do ramo aparece apagado (placeholder); escrever troca o nome; desmarcar = o negócio não usa a etapa
+  const ocultasAgora = new Set(cfg.etapas_ocultas || []);
+  el.querySelector('#cfg-etapas').innerHTML = ETAPAS_EDITAVEIS.map(k => `<div class="campo-linha" style="align-items:center;gap:10px">
+      ${ETAPAS_MEIO.includes(k) ? `<input type="checkbox" name="usa_${k}" ${ocultasAgora.has(k) ? '' : 'checked'} title="Usar esta etapa" aria-label="Usar a etapa ${esc(NOMES_BASE[k])}">` : '<span style="width:20px;flex:none"></span>'}
+      <label class="campo" style="flex:1"><span data-etapa-rotulo="${k}"></span><input name="etapa_${k}" value="${esc((cfg.etapas_nomes || {})[k] || '')}" autocomplete="off"></label></div>`).join('');
+  const atualizarEtapas = () => {
+    const base = nomesEtapas({ ramo: el.querySelector('#cfg-ramo').value });
+    ETAPAS_EDITAVEIS.forEach(k => {
+      el.querySelector(`[name="etapa_${k}"]`).placeholder = base[k];
+      el.querySelector(`[data-etapa-rotulo="${k}"]`).textContent = `Etapa "${base[k]}"${ETAPAS_MEIO.includes(k) ? ' (desmarque se não usa)' : ''}`;
+    });
+  };
+  atualizarEtapas();
+  el.querySelector('#cfg-ramo').addEventListener('change', atualizarEtapas);
+
   el.querySelector('#f-cfg').addEventListener('submit', async e => {
     e.preventDefault();
     const d = lerForm(e.target);
@@ -208,12 +261,14 @@ export async function montar(el) {
       posvenda_ativo: !!d.posvenda_ativo, pronto_auto: !!d.pronto_auto, horas_posvenda: Math.min(72, Math.max(1, parseInt(d.horas_posvenda, 10) || 3)),
       lembrete_whatsapp: !!d.lembrete_whatsapp, lembrete_push: !!d.lembrete_push, lembrete_numero: String(d.lembrete_numero || '').trim(),
       lembrete_horas: lerHoras(d.lembrete_horas),
-      validade_chave_frete: /^\d{4}-\d{2}-\d{2}$/.test(d.validade_chave_frete || '') ? d.validade_chave_frete : '', logo, textos };
+      validade_chave_frete: /^\d{4}-\d{2}-\d{2}$/.test(d.validade_chave_frete || '') ? d.validade_chave_frete : '', logo, textos,
+      ...lerNegocio(d) };
     const btn = e.target.querySelector('[type=submit]'); btn.disabled = true;
     try {
       const u = await usuarioAtual();
       await salvar('configuracoes', { user_id: u.id, dados });
       cache = { ...PADRAO_CFG, ...dados, textos: { ...dados.textos } };
+      aplicarRamo(cache);
       avisar('Configurações salvas');
     } catch (err) { avisar(err.message, 'erro'); }
     btn.disabled = false;

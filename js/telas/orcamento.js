@@ -12,6 +12,8 @@ import { carregarCfg } from './configuracoes.js';
 import { registrarPagamento } from './receber.js';
 import { escolherVersao } from '../conflito.js';
 import { pdfOrcamento } from '../pdf.js';
+import { etapaAoVirarPedido } from '../ramos.js';
+import { NOMES_ETAPA, ETAPAS } from '../calc.js';
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const RASCUNHO = 'hub_rascunho:';
@@ -340,7 +342,7 @@ export async function montar(el, param, vivo) {
       <h2>Virar pedido</h2>
       <p>O cliente pagou sinal?</p>
       <div class="botoes">
-        <button class="btn" data-r="nao">Não, ir para Arte</button>
+        <button class="btn" data-r="nao">Não, ir para ${esc(NOMES_ETAPA[etapaAoVirarPedido(false)])}</button>
         <button class="btn btn-primario" data-r="sim">Sim, registrar sinal</button>
       </div>`);
     caixa.addEventListener('click', async e => {
@@ -350,9 +352,9 @@ export async function montar(el, param, vivo) {
         if (b.dataset.r === 'sim') {
           const ok = await registrarPagamento({ ...ficha, etapa: 'pedido-novo' }, { tipo: 'sinal' });
           if (!ok) return;
-          await atualizar('fichas', ficha.id, { etapa: 'sinal' });
+          await atualizar('fichas', ficha.id, { etapa: ETAPAS.includes('sinal') ? 'sinal' : etapaAoVirarPedido(true) });
         } else {
-          await atualizar('fichas', ficha.id, { etapa: 'arte' });
+          await atualizar('fichas', ficha.id, { etapa: etapaAoVirarPedido(false) });
         }
         avisar('Virou pedido');
         ir('pedido', ficha.id);

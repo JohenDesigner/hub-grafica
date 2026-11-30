@@ -192,7 +192,7 @@ export async function montarConversa(el, clienteId, vivo) {
   const cfg = await carregarCfg();
   if (!vivo()) return;
   let respostas = Array.isArray(cfg.respostas) ? cfg.respostas : RESPOSTAS_PADRAO;
-  const valores = () => ({ cliente: (cliente.nome || '').split(' ')[0], pix: cfg.pix || '', recebedor: cfg.recebedor || 'JOSÉ HENRIQUE', endereco: cfg.endereco || '', horario: cfg.horario || '', grafica: cfg.nome || 'Johen Arte Grafica' });
+  const valores = () => ({ cliente: (cliente.nome || '').split(' ')[0], pix: cfg.pix || '', recebedor: cfg.recebedor || '', endereco: cfg.endereco || '', horario: cfg.horario || '', grafica: cfg.nome || '' });
 
   async function sugerirIA(b) {
     b.disabled = true; const antes = b.textContent; b.textContent = '✨ Pensando…';

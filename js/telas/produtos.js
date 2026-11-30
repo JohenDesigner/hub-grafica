@@ -22,13 +22,13 @@ export function extraParaProduto(r) {
 }
 
 export async function todosProdutos({ forcar = false, incluirInativos = false } = {}) {
-  const [cat, extras, cfg] = await Promise.all([
-    carregarCatalogo({ forcar }),
-    listar('produtos', { order: 'nome' }).catch(() => []),
-    carregarCfg().catch(() => ({}))
+  const cfg = await carregarCfg().catch(() => ({}));
+  const [cat, extras] = await Promise.all([
+    carregarCatalogo({ forcar, url: cfg.catalogo_url ?? undefined }),
+    listar('produtos', { order: 'nome' }).catch(() => [])
   ]);
   const ext = extras.map(extraParaProduto).filter(p => incluirInativos || p.ativo);
-  return { lista: [...cat.lista, ...ext, ...produtosDoBalcao(cfg.balcao)], quando: cat.quando, offline: cat.offline };
+  return { lista: [...cat.lista, ...ext, ...produtosDoBalcao(cfg.balcao)], quando: cat.quando, offline: cat.offline, semCatalogo: !!cat.semCatalogo };
 }
 
 // Botões do Balcão (impressão, xerox…) também entram nos pedidos, cobrados por unidade.
@@ -50,16 +50,16 @@ const hora = iso => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit'
 
 export async function montar(el, _p, vivo, forcar = false) {
   titulo('Produtos e preços');
-  const { lista, quando, offline } = await todosProdutos({ forcar, incluirInativos: true });
+  const { lista, quando, offline, semCatalogo } = await todosProdutos({ forcar, incluirInativos: true });
   if (!vivo()) return;
   const site = lista.filter(p => p.origem === 'site').length;
   el.innerHTML = `
     <div class="cabeca"><h2>Produtos</h2><button class="btn btn-primario" id="p-novo">${ICONE.mais.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4"')}Novo produto</button></div>
-    <div class="${offline ? 'aviso' : 'aviso info'}" id="p-estado">
+    ${semCatalogo ? '' : `<div class="${offline ? 'aviso' : 'aviso info'}" id="p-estado">
       ${offline ? (quando ? `Sem internet: usando a cópia de ${hora(quando)}.` : 'Sem internet e sem cópia do catálogo do site.')
                 : `Preços do site — ${site} produtos, atualizado ${hora(quando)}.`}
     </div>
-    <button class="btn btn-bloco" id="p-atualizar">${ICONE.atualizar.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')}Atualizar do site</button>
+    <button class="btn btn-bloco" id="p-atualizar">${ICONE.atualizar.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')}Atualizar do site</button>`}
     <label class="campo"><span>Buscar</span><input id="p-busca" type="search" placeholder="Nome do produto" autocomplete="off"></label>
     <div id="p-lista"></div>`;
 
@@ -88,7 +88,7 @@ export async function montar(el, _p, vivo, forcar = false) {
     else formExtra(p, () => montar(el, _p, vivo));
   });
   el.querySelector('#p-novo').addEventListener('click', () => formExtra(null, () => montar(el, _p, vivo)));
-  el.querySelector('#p-atualizar').addEventListener('click', async e => {
+  el.querySelector('#p-atualizar')?.addEventListener('click', async e => {
     e.currentTarget.disabled = true;
     await montar(el, _p, vivo, true);
     avisar('Catálogo do site atualizado');

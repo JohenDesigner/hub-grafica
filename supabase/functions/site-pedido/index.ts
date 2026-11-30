@@ -1,19 +1,18 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { lerInstancia } from "./instancia.ts";
 
 // Recebe o pedido finalizado no site (johendesigner.github.io/Johen-site/pedido/) e cria a ficha no hub.
 // Endpoint publico: valida tudo, limita tamanho e quantidade, e a ficha entra como Orcamento para o Johen conferir.
 // 29/11/2026: traz a entrega (retirada ou Correios com CEP, endereço e, se calculado no site, o frete).
-const DONO = "50410c1d-9121-4a7e-8daf-21ebc6d8157b";
-const ORIGENS = ["https://johendesigner.github.io"];
-const CUPONS: Record<string, { pct: number; min: number }> = { NATAL5: { pct: 5, min: 40 } };
+// dono, origens do site e cupons vêm da tabela instancia (instalador)
 const TIPO: Record<string, string> = { cartoes: "Cartão de visita", panfletos: "Panfleto" };
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
-function cors(req: Request) {
+function cors(req: Request, ORIGENS: string[]) {
   const o = req.headers.get("Origin") || "";
   return {
-    "Access-Control-Allow-Origin": ORIGENS.includes(o) ? o : ORIGENS[0],
+    "Access-Control-Allow-Origin": ORIGENS.includes(o) ? o : (ORIGENS[0] || "null"),
     "Access-Control-Allow-Headers": "content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Vary": "Origin",
@@ -40,7 +39,8 @@ export function lerEntrega(e: any): { ok: true; entrega: Record<string, unknown>
 }
 
 Deno.serve(async (req) => {
-  const C = cors(req);
+  const { dono: DONO, origens, cupons: CUPONS } = await lerInstancia(sb);
+  const C = cors(req, origens);
   const resp = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...C, "Content-Type": "application/json" } });
   if (req.method === "OPTIONS") return new Response("ok", { headers: C });
   if (req.method !== "POST") return resp({ erro: "metodo" }, 405);

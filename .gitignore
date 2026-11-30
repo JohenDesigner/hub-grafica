@@ -1,3 +1,10 @@
 node_modules/
 tests/prints/
 .tmp/
+
+# instalador: dados dos clientes e sites gerados NUNCA vão pro GitHub (repositório público)
+saida/
+clientes/*
+!clientes/exemplo.json
+supabase/.temp/
+supabase/.env*

@@ -1,8 +1,8 @@
 // Único ponto de acesso ao Supabase: login, leitura, gravação, fila offline e checagem de conflito.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, APP } from './config.js';
 
 export const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY,
-  { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'hub-johen-auth' } });
+  { auth: { persistSession: true, autoRefreshToken: true, storageKey: APP.chaveSessao } });
 
 const FILA = 'hub_fila', CACHE = 'hub_cache_';
 const lerFila = () => { try { return JSON.parse(localStorage.getItem(FILA)) || []; } catch { return []; } };

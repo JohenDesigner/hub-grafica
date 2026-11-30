@@ -9,6 +9,7 @@ import { carregarCfg } from './configuracoes.js';
 import { registrarPagamento, NOMES_FORMA } from './receber.js';
 import { escolherVersao } from '../conflito.js';
 import { pdfOrcamento } from '../pdf.js';
+import { textoAprovacao, TODAS_ETAPAS } from '../ramos.js';
 
 // "Pedidos" = só orçamento que virou pedido (sem orçamento e sem cancelado)
 const ABAS = [['todos', 'Todos'], ['pedidos', 'Pedidos'], ['atrasados', 'Atrasados'], ['adesivos', 'Adesivos p/ produção'], ['correios', '📦 Correios'], ...ETAPAS.map(e => [e, NOMES_ETAPA[e]]), ['cancelado', 'Cancelados'], ['lixeira', 'Lixeira']];
@@ -116,7 +117,9 @@ export async function montarDetalhe(el, id, vivo) {
   const r = calcularFicha(ficha.itens, ficha.desconto);
   const pago = pags.reduce((s, p) => s + Number(p.valor_centavos), 0);
   const falta = saldoAberto(ficha.total_centavos, pags);
-  const idx = ETAPAS.indexOf(ficha.etapa);
+  let idx = ETAPAS.indexOf(ficha.etapa);
+  // etapa que o negócio deixou de usar (Configurações): conta como a etapa usada logo antes dela
+  if (idx < 0 && ficha.etapa !== 'cancelado') { const ordem = TODAS_ETAPAS.indexOf(ficha.etapa); idx = Math.max(0, ETAPAS.filter(e => TODAS_ETAPAS.indexOf(e) < ordem).length - 1); }
   const cancelado = ficha.etapa === 'cancelado', excluido = !!ficha.excluido_em;
   const recarregar = () => montarDetalhe(el, id, vivo);
   titulo(`${ficha.etapa === 'orcamento' ? 'Orçamento' : 'Pedido'} nº ${ficha.numero ?? 'novo'}`);
@@ -124,7 +127,7 @@ export async function montarDetalhe(el, id, vivo) {
   const wpp = (tipo, rotulo) => c.whatsapp ? `<a class="btn btn-wpp" target="_blank" rel="noopener" href="${linkWa(c.whatsapp, mensagem(tipo, { ficha, cliente: c, cfg, saldo: falta }))}">${rotulo}</a>` : '';
   const botoesWpp = [
     ficha.etapa === 'orcamento' && wpp('orcamento', 'Enviar orçamento'),
-    ['arte', 'aprovacao'].includes(ficha.etapa) && wpp('arte', 'Pedir aprovação da arte'),
+    ['arte', 'aprovacao'].includes(ficha.etapa) && wpp('arte', textoAprovacao(cfg)),
     ficha.etapa === 'pronto' && wpp('pronto', 'Avisar que está pronto').replace('<a ', '<a data-pronto '),
     ficha.etapa === 'entregue' && wpp('avaliacao', 'Pedir avaliação no Google').replace('<a ', '<a data-avaliacao '),
     falta > 0 && !['orcamento', 'cancelado'].includes(ficha.etapa) && wpp('cobranca', 'Cobrar')
