@@ -12,7 +12,7 @@ import { carregarCfg } from './configuracoes.js';
 import { registrarPagamento } from './receber.js';
 import { escolherVersao } from '../conflito.js';
 import { pdfOrcamento } from '../pdf.js';
-import { etapaAoVirarPedido } from '../ramos.js';
+import { etapaAoVirarPedido, exemploDescricao } from '../ramos.js';
 import { NOMES_ETAPA, ETAPAS } from '../calc.js';
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -428,6 +428,7 @@ export function editorItem(produtos, existente, preProd = null) {
       const outra = it.opcao?.manual ? it.opcao : null;
       const qOutra = outra && porUn ? (String(outra.label).match(/\d+/) || [''])[0] : '';
       const medida = () => it.tipo === 'm2' || it.livre;
+      const semPreco = it.tipo === 'unidade' && !(Number(it.preco) > 0); // valor digitado na hora
       raiz.innerHTML = `
         <div class="modal-topo"><h2>${esc(prod.nome)}</h2><button class="icone-btn" data-fechar aria-label="Fechar">${ICONE.fechar}</button></div>
         ${existente ? '' : '<button type="button" class="btn btn-peq" id="ei-trocar">← Trocar produto</button>'}
@@ -450,19 +451,19 @@ export function editorItem(produtos, existente, preProd = null) {
           <label class="campo"><span>Altura (cm)</span><input id="ei-a" inputmode="decimal" value="${esc(num(it.altura_cm))}"></label>
         </div>
         ${it.tipo === 'm2' ? `<p class="sub">${moeda(emCentavos(it.preco))} o m²${it.minimo ? ` · mínimo ${moeda(emCentavos(it.minimo))}${it.minimo_por === 'peca' ? ' por peça' : ' no total'}` : ''}</p>` : ''}
-        ${it.tipo === 'unidade' ? `<p class="sub">${moeda(emCentavos(it.preco))} cada</p>` : ''}
+        ${it.tipo === 'unidade' ? (semPreco ? '<p class="sub">Sem preço fixo: digite o valor do item lá embaixo.</p>' : `<p class="sub">${moeda(emCentavos(it.preco))} cada</p>`) : ''}
         <div class="campo"><span>Quantidade${it.tipo === 'opcoes' && !it.livre && /\bun\./.test(it.opcao?.label || it.opcoes[0]?.label || '') ? ' (de pacotes)' : ''}</span>
           <div class="campo-linha" style="align-items:center">
             <button type="button" class="icone-btn" id="ei-menos" aria-label="Menos">−</button>
-            <input id="ei-q" inputmode="numeric" value="${esc(it.quantidade)}" style="text-align:center;min-height:44px;width:100%;border:1px solid var(--linha);border-radius:var(--raio-p);background:var(--campo);font-size:18px">
+            <input id="ei-q" inputmode="numeric" autocomplete="off" value="${esc(it.quantidade)}" style="text-align:center;min-height:44px;width:100%;border:1px solid var(--linha);border-radius:var(--raio-p);background:var(--campo);font-size:18px">
             <button type="button" class="icone-btn" id="ei-mais" aria-label="Mais">+</button></div></div>
         ${it.acabamentos_produto.length ? `<div class="campo"><span>Acabamentos</span>${it.acabamentos_produto.map((a, i) => `
           <label class="check"><input type="checkbox" data-acab="${i}" ${it.acabamentos.some(x => x.nome === a.nome) ? 'checked' : ''}>
           ${esc(a.nome)} <span class="sub">+${moeda(emCentavos(a.valor))} ${a.cobranca === 'unidade' ? 'cada' : a.cobranca === 'm2' ? 'o m²' : ''}</span></label>`).join('')}</div>` : ''}
-        <label class="campo"><span>Descrição (opcional)</span><input id="ei-desc" value="${esc(it.descricao)}" placeholder="ex.: logo frente, fundo azul" autocomplete="off"></label>
+        <label class="campo"><span>Descrição (opcional)</span><input id="ei-desc" value="${esc(it.descricao)}" placeholder="${esc(exemploDescricao())}" autocomplete="off"></label>
         <div class="cartao rodape-fixo" style="display:flex;align-items:center;gap:12px">
           <div style="flex:1;min-width:0"><label class="sub" for="ei-valor">Valor do item <span id="ei-calc"></span></label>
-            <input id="ei-valor" class="ei-valor" inputmode="decimal" aria-describedby="ei-calc" placeholder="—">
+            <input id="ei-valor" class="ei-valor" inputmode="decimal" autocomplete="off" aria-describedby="ei-calc" placeholder="${semPreco ? 'Digite o valor' : '—'}">
             <span class="selo alerta" id="ei-min" hidden>valor mínimo aplicado</span></div>
           <button class="btn btn-primario" id="ei-ok">${existente ? 'Salvar item' : 'Adicionar'}</button>
         </div>`;
@@ -492,25 +493,26 @@ export function editorItem(produtos, existente, preProd = null) {
         if (erro) { if (document.activeElement !== v) v.value = ''; v.title = erro; dica.textContent = ''; raiz.querySelector('#ei-min').hidden = true; return erro; }
         const r = calcularItem(it);
         if (document.activeElement !== v) v.value = (r.centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
-        dica.innerHTML = r.centavos !== r.calculado ? `· ajustado (calculado ${moeda(r.calculado)}) <button type="button" class="link" id="ei-volta">voltar</button>` : '';
+        dica.innerHTML = r.centavos !== r.calculado && !semPreco ? `· ajustado (calculado ${moeda(r.calculado)}) <button type="button" class="link" id="ei-volta">voltar</button>` : '';
         raiz.querySelector('#ei-min').hidden = !(it.minimo > 0 && it.valor_manual == null && calcularItem({ ...it, minimo: 0 }).centavos !== r.centavos);
         return null;
       };
       // mudou quantidade/opção: o valor volta a ser o calculado
-      raiz.addEventListener('input', e => { if (e.target.id !== 'ei-valor' && e.target.id !== 'ei-desc') it.valor_manual = null; ler(); });
-      raiz.addEventListener('change', e => { if (e.target.id === 'ei-valor') return; if (e.target.id !== 'ei-desc') it.valor_manual = null; ler(); });
+      // (sem preço fixo: o valor digitado fica, mesmo mudando a quantidade)
+      raiz.addEventListener('input', e => { if (e.target.id !== 'ei-valor' && e.target.id !== 'ei-desc' && !semPreco) it.valor_manual = null; ler(); });
+      raiz.addEventListener('change', e => { if (e.target.id === 'ei-valor') return; if (e.target.id !== 'ei-desc' && !semPreco) it.valor_manual = null; ler(); });
       const valorCampo = raiz.querySelector('#ei-valor');
       valorCampo.addEventListener('focus', () => valorCampo.select());
       valorCampo.addEventListener('change', () => {
         const x = lerNumero(valorCampo.value);
         const calc = calcularItem({ ...it, valor_manual: null }).centavos;
-        it.valor_manual = Number.isFinite(x) && x >= 0 && emCentavos(x) !== calc ? x : null;
+        it.valor_manual = Number.isFinite(x) && x >= 0 && (emCentavos(x) !== calc || semPreco) ? x : null;
         valorCampo.blur(); ler();
       });
       valorCampo.addEventListener('keydown', e => { if (e.key === 'Enter') valorCampo.blur(); });
       raiz.addEventListener('click', e => { if (e.target.id === 'ei-volta') { it.valor_manual = null; ler(); } });
-      raiz.querySelector('#ei-menos').addEventListener('click', () => { const q = raiz.querySelector('#ei-q'); q.value = Math.max(1, (parseInt(q.value, 10) || 1) - 1); it.valor_manual = null; ler(); });
-      raiz.querySelector('#ei-mais').addEventListener('click', () => { const q = raiz.querySelector('#ei-q'); q.value = (parseInt(q.value, 10) || 0) + 1; it.valor_manual = null; ler(); });
+      raiz.querySelector('#ei-menos').addEventListener('click', () => { const q = raiz.querySelector('#ei-q'); q.value = Math.max(1, (parseInt(q.value, 10) || 1) - 1); if (!semPreco) it.valor_manual = null; ler(); });
+      raiz.querySelector('#ei-mais').addEventListener('click', () => { const q = raiz.querySelector('#ei-q'); q.value = (parseInt(q.value, 10) || 0) + 1; if (!semPreco) it.valor_manual = null; ler(); });
       raiz.querySelector('#ei-ok').addEventListener('click', () => {
         const erro = ler();
         if (erro) { avisar(erro, 'erro'); return; }

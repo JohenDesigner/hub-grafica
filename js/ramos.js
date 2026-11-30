@@ -41,7 +41,9 @@ export function etapasUsadas(cfg = {}) {
 }
 
 // Aplica no hub inteiro (as telas importam ETAPAS e NOMES_ETAPA de calc.js: muda os mesmos objetos)
+let ramoAtual = 'grafica';
 export function aplicarRamo(cfg = {}) {
+  ramoAtual = cfg.ramo || 'grafica';
   ETAPAS.splice(0, ETAPAS.length, ...etapasUsadas(cfg));
   Object.assign(NOMES_ETAPA, nomesEtapas(cfg));
 }
@@ -56,6 +58,9 @@ export const textoAprovacao = cfg => ramoDe(cfg).aprovacao || 'Pedir aprovação
 
 // ramos que trabalham com arte (gráfica, comunicação visual, personalizados): textos de arte e impressão
 const COM_ARTE = ['grafica', 'comunicacao_visual', 'personalizados'];
+// exemplo do campo Descrição do item no orçamento
+const EX_DESC = { assistencia: 'ex.: iPhone 11 preto, tela trincada', oficina: 'ex.: Gol 2015, placa ABC1D23', confeitaria: 'ex.: sabor, tema, cor', costura: 'ex.: calça jeans, 2 cm na barra', servicos: 'ex.: detalhe do serviço' };
+export const exemploDescricao = () => EX_DESC[ramoAtual] || 'ex.: logo frente, fundo azul';
 export function textosRamo(cfg = {}) {
   const arte = COM_ARTE.includes(cfg.ramo || 'grafica');
   return {

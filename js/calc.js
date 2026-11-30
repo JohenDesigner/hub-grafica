@@ -69,7 +69,8 @@ export function validarItem(item) {
   if (usaMedida(item) && !(n(item.largura_cm) > 0 && n(item.altura_cm) > 0)) return 'Informe largura e altura';
   if (item.tipo === 'opcoes' && !item.livre && !(n(item.opcao?.preco) > 0)) return 'Escolha uma opção';
   if (item.tipo === 'opcoes' && item.livre && !(n(item.m2_livre) > 0)) return 'Este produto não aceita outro tamanho';
-  if (item.tipo !== 'opcoes' && !(n(item.preco) > 0)) return 'Preço precisa ser maior que zero';
+  // produto sem preço fixo (ex.: troca de tela): vale o valor digitado no item
+  if (item.tipo !== 'opcoes' && !(n(item.preco) > 0) && !(n(item.valor_manual) > 0)) return item.tipo === 'unidade' ? 'Digite o valor do item' : 'Preço precisa ser maior que zero';
   for (const a of item.acabamentos || []) {
     if (a.cobranca === 'm2' && !usaMedida(item)) return `O acabamento ${a.nome} é por m² e precisa de medida`;
   }

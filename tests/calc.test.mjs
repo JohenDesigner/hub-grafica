@@ -52,7 +52,10 @@ test('validações', () => {
   assert.equal(validarItem({ tipo: 'm2', quantidade: 1, largura_cm: 0, altura_cm: 50, preco: 5, acabamentos: [] }), 'Informe largura e altura');
   assert.equal(validarItem({ tipo: 'opcoes', quantidade: 1, acabamentos: [] }), 'Escolha uma opção');
   assert.equal(validarItem({ tipo: 'opcoes', livre: true, quantidade: 1, largura_cm: 50, altura_cm: 0, m2_livre: 120, acabamentos: [] }), 'Informe largura e altura');
-  assert.equal(validarItem({ tipo: 'unidade', quantidade: 1, preco: 0, acabamentos: [] }), 'Preço precisa ser maior que zero');
+  assert.equal(validarItem({ tipo: 'unidade', quantidade: 1, preco: 0, acabamentos: [] }), 'Digite o valor do item');
+  // produto sem preço fixo (ex.: troca de tela): vale o valor digitado
+  assert.equal(validarItem({ tipo: 'unidade', quantidade: 1, preco: 0, valor_manual: 180, acabamentos: [] }), null);
+  assert.equal(validarItem({ tipo: 'm2', quantidade: 1, preco: 0, largura_cm: 10, altura_cm: 10, acabamentos: [] }), 'Preço precisa ser maior que zero');
   assert.equal(validarItem({ tipo: 'unidade', quantidade: 1, preco: 5, acabamentos: [{ nome: 'Lam', valor: 1, cobranca: 'm2' }] }), 'O acabamento Lam é por m² e precisa de medida');
   assert.equal(validarItem({ tipo: 'unidade', quantidade: 1, preco: 5, acabamentos: [] }), null);
   assert.equal(validarPagamento(6000, 5000), 'Valor maior que o que falta receber (R$ 50,00)');
