@@ -168,7 +168,7 @@ export const NEGOCIO_PADRAO = ${JSON.stringify({ ramo: 'grafica', ...c.negocio }
   // sem WhatsApp oficial não chega conversa nenhuma: tira a aba Conversas do menu
   if (!c.whatsapp.phone_id) {
     html = html.replace(/\s*<a href="#conversas" data-rota="conversas">[\s\S]*?<\/a>/, '')
-      .replace('</head>', '<style>.nav{grid-template-columns:repeat(6,1fr)}</style>\n</head>');
+      .replace('</head>', '<style>@media (max-width:899px){.nav{grid-template-columns:repeat(6,1fr)}}</style>\n</head>');
   }
   writeFileSync(join(saida, 'index.html'), html);
   // cache do app separado por cliente
