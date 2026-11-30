@@ -61,6 +61,24 @@ export function textosRamo(cfg = {}) {
   return {
     link: arte ? 'Link da arte (Drive, WhatsApp…)' : 'Link de foto ou arquivo (Drive, WhatsApp…)',
     balcao: (cfg.ramo || 'grafica') === 'grafica' ? 'impressão e cópia rápida' : 'venda rápida, sem cadastro',
+    balcaoSub: (cfg.ramo || 'grafica') === 'grafica' ? 'Impressões e cópias rápidas, sem cliente.' : 'Vendas e serviços rápidos, sem cliente.',
+    grupoBalcao: (cfg.ramo || 'grafica') === 'grafica' ? 'Balcão (impressão e cópia)' : 'Balcão (venda rápida)',
     orcamento: cfg.catalogo_url ? 'calcula com os preços do site' : 'monta o valor e manda no WhatsApp',
   };
 }
+
+// Botões padrão do Balcão por ramo (o cliente muda nome e preço depois; preço 0 = definir na hora).
+const B = (...nomes) => nomes.map(n => (Array.isArray(n) ? { nome: n[0], preco: n[1] } : { nome: n, preco: 0 }));
+export const BALCAO_RAMO = {
+  grafica: B(['Impressão P&B', 1], ['Impressão colorida', 2], ['Xerox P&B', 0.5], ['Xerox colorida', 2], ['Frente e verso P&B', 1.5], ['Foto 10×15', 3], ['Digitalização', 2], ['Plastificação', 5]),
+  comunicacao_visual: B('Adesivo recortado', 'Placa PS', 'Banner', 'Lona', 'Instalação'),
+  personalizados: B('Caneca', 'Camiseta', 'Copo', 'Chaveiro', 'Kit personalizado'),
+  confeitaria: B('Fatia de bolo', 'Brigadeiro', 'Docinho', 'Salgado', 'Bolo no pote'),
+  costura: B('Barra de calça', 'Ajuste de cintura', 'Troca de zíper', 'Bainha', 'Pequeno reparo'),
+  oficina: B('Troca de óleo', 'Calibragem', 'Troca de lâmpada', 'Palheta', 'Diagnóstico'),
+  assistencia: B('Troca de tela', 'Troca de bateria', 'Troca de conector', 'Câmera e componentes', 'Tampa traseira', 'Tablet e notebook', 'Película', 'Capa', 'Carregador', 'Cabo'),
+  servicos: B('Serviço avulso', 'Visita técnica', 'Hora de serviço'),
+};
+export const balcaoPadrao = (cfg = {}) => (BALCAO_RAMO[cfg.ramo] || BALCAO_RAMO.grafica).map(s => ({ ...s }));
+// botões que valem agora: os salvos pelo cliente, senão os do ramo
+export const botoesBalcao = (cfg = {}) => (Array.isArray(cfg.balcao) && cfg.balcao.length ? cfg.balcao : balcaoPadrao(cfg));

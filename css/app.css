@@ -102,8 +102,8 @@ svg{display:block}
 .lista-item{display:flex;align-items:center;gap:12px;padding:12px 16px;min-height:60px;text-decoration:none;color:inherit;width:100%;background:none;border:0;text-align:left;cursor:pointer}
 .lista-item:hover{background:color-mix(in srgb,var(--texto) 4%,transparent)}
 .lista-item .meio{flex:1;min-width:0}
-.lista-item .nome{font-weight:600;overflow:hidden;text-overflow:ellipsis}
-.lista-item .det{font-size:13px;color:var(--texto-2);overflow:hidden;text-overflow:ellipsis}
+.lista-item .nome{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.lista-item .det{display:block;font-size:13px;color:var(--texto-2);overflow:hidden;text-overflow:ellipsis}
 .lista-item .fim{text-align:right;flex:none}
 .grupo-titulo{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--texto-2);margin:20px 0 8px}
 

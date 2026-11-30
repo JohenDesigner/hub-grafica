@@ -4,8 +4,8 @@ import { listar, salvar, excluir } from '../db.js';
 import { moeda, lerNumero } from '../formato.js';
 import { emCentavos } from '../calc.js';
 import { esc, avisar, confirmar, abrirModal, fecharModal, titulo, ICONE } from '../ui.js';
-import { carregarCfg } from './configuracoes.js';
-import { SERVICOS_PADRAO } from './balcao.js';
+import { carregarCfg, salvarCampoCfg } from './configuracoes.js';
+import { botoesBalcao, textosRamo } from '../ramos.js';
 
 const NOME_TIPO = { opcoes: 'Opções', m2: 'Por m²', unidade: 'Por unidade' };
 // "Quantidade e valor" (tipo cartão de visita): guardado como opções "100 un.", "500 un."…
@@ -28,12 +28,13 @@ export async function todosProdutos({ forcar = false, incluirInativos = false } 
     listar('produtos', { order: 'nome' }).catch(() => [])
   ]);
   const ext = extras.map(extraParaProduto).filter(p => incluirInativos || p.ativo);
-  return { lista: [...cat.lista, ...ext, ...produtosDoBalcao(cfg.balcao)], quando: cat.quando, offline: cat.offline, semCatalogo: !!cat.semCatalogo };
+  return { lista: [...cat.lista, ...ext, ...produtosDoBalcao(cfg)], quando: cat.quando, offline: cat.offline, semCatalogo: !!cat.semCatalogo };
 }
 
-// Botões do Balcão (impressão, xerox…) também entram nos pedidos, cobrados por unidade.
-export function produtosDoBalcao(botoes) {
-  const lista = Array.isArray(botoes) && botoes.length ? botoes : SERVICOS_PADRAO;
+// Botões do Balcão (impressão, xerox… ou os do ramo) também entram nos pedidos, cobrados por unidade.
+// Aceita o cfg inteiro ou só a lista de botões (compatível com o uso antigo).
+export function produtosDoBalcao(cfgOuBotoes) {
+  const lista = Array.isArray(cfgOuBotoes) ? (cfgOuBotoes.length ? cfgOuBotoes : botoesBalcao({})) : botoesBalcao(cfgOuBotoes || {});
   return lista.filter(s => s?.nome).map(s => ({ id: `balcao:${s.nome}`, origem: 'balcao', categoria: 'balcao', nome: s.nome, tipo: 'unidade',
     preco: Number(s.preco) || 0, minimo: 0, minimo_por: 'total', m2_livre: 0, opcoes: [], acabamentos: [], prazo_dias: 1, ativo: true }));
 }
@@ -43,6 +44,7 @@ export function aPartirDe(p) {
     const v = Math.min(...p.opcoes.map(o => o.preco).filter(x => x > 0));
     return Number.isFinite(v) ? `a partir de ${moeda(emCentavos(v))}` : 'sem preço';
   }
+  if (p.origem === 'balcao' && !(p.preco > 0)) return 'preço na hora';
   return `${moeda(emCentavos(p.preco))}${p.tipo === 'm2' ? ' o m²' : ' cada'}`;
 }
 
@@ -53,6 +55,8 @@ export async function montar(el, _p, vivo, forcar = false) {
   const { lista, quando, offline, semCatalogo } = await todosProdutos({ forcar, incluirInativos: true });
   if (!vivo()) return;
   const site = lista.filter(p => p.origem === 'site').length;
+  const cfg = await carregarCfg().catch(() => ({}));
+  const nomeGrupo = cat => cat === 'balcao' ? textosRamo(cfg).grupoBalcao : NOMES_CATEGORIA[cat];
   el.innerHTML = `
     <div class="cabeca"><h2>Produtos</h2><button class="btn btn-primario" id="p-novo">${ICONE.mais.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4"')}Novo produto</button></div>
     ${semCatalogo ? '' : `<div class="${offline ? 'aviso' : 'aviso info'}" id="p-estado">
@@ -68,7 +72,7 @@ export async function montar(el, _p, vivo, forcar = false) {
     const vis = lista.filter(p => !t || [p.nome, p.codigo, p.detalhes?.referencia, p.detalhes?.codigo_barras, p.detalhes?.grupo].some(x => String(x ?? '').toLowerCase().includes(t)));
     const grupos = ['extras', 'balcao', ...Object.keys(NOMES_CATEGORIA).filter(k => k !== 'extras' && k !== 'balcao')].map(cat => [cat, vis.filter(p => p.categoria === cat)]).filter(([, l]) => l.length);
     el.querySelector('#p-lista').innerHTML = grupos.length ? grupos.map(([cat, l]) => `
-      <p class="grupo-titulo">${esc(NOMES_CATEGORIA[cat])} (${l.length})</p>
+      <p class="grupo-titulo">${esc(nomeGrupo(cat))} (${l.length})</p>
       <ul class="lista">${l.map(p => `<li><button class="lista-item" data-id="${esc(p.id)}">
         <span class="meio"><span class="nome">${p.codigo ? `<span class="cod">${esc(p.codigo)}</span> ` : ''}${esc(p.nome)}</span><span class="det">${p.detalhes?.servico ? 'Serviço · ' : ''}${p.detalhes?.grupo ? esc(p.detalhes.grupo) + ' · ' : ''}${esc(p.tipo === 'opcoes' && ehQtd(p.opcoes) ? NOME_FORM.qtd : NOME_TIPO[p.tipo])} · prazo ${p.prazo_dias} dias úteis${p.detalhes?.controla_estoque && p.detalhes.estoque_atual != null ? ` · estoque ${esc(String(p.detalhes.estoque_atual).replace('.', ','))} ${esc(p.detalhes.unidade || '')}${p.detalhes.estoque_min != null && p.detalhes.estoque_atual <= p.detalhes.estoque_min ? ' <b style="color:var(--erro)">baixo</b>' : ''}` : ''}</span></span>
         <span class="fim"><span class="valor">${esc(aPartirDe(p))}</span><br>
@@ -81,10 +85,7 @@ export async function montar(el, _p, vivo, forcar = false) {
     const b = e.target.closest('[data-id]'); if (!b) return;
     const p = lista.find(x => x.id === b.dataset.id);
     if (p.origem === 'site') verProdutoSite(p);
-    else if (p.origem === 'balcao') abrirModal(`<div class="modal-topo"><h2>${esc(p.nome)}</h2><button class="icone-btn" data-fechar aria-label="Fechar">${ICONE.fechar}</button></div>
-      <div class="resumo"><span>Preço por unidade</span><span class="valor">${esc(moeda(emCentavos(p.preco)))}</span></div>
-      <p class="aviso info">Este produto vem dos botões do Balcão e também pode ser usado nos orçamentos e pedidos. Para mudar nome ou preço, vá em Balcão → Editar botões.</p>
-      <a class="btn btn-bloco" href="#balcao" data-fechar>Abrir o Balcão</a>`);
+    else if (p.origem === 'balcao') editarDoBalcao(p, cfg, () => montar(el, _p, vivo));
     else formExtra(p, () => montar(el, _p, vivo));
   });
   el.querySelector('#p-novo').addEventListener('click', () => formExtra(null, () => montar(el, _p, vivo)));
@@ -329,3 +330,35 @@ export function formExtra(p, depois, { aoCancelar } = {}) {
   if (!r && matchMedia('(min-width: 900px)').matches) f.nome.focus();
 }
 const hojeLocal = () => { const x = new Date(); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+
+// Produto que vem de um botão do Balcão: muda nome e preço ou apaga, aqui mesmo (salva nos botões do Balcão).
+function editarDoBalcao(p, cfg, aoMudar) {
+  const caixa = abrirModal(`<div class="modal-topo"><h2>Editar produto do balcão</h2><button class="icone-btn" data-fechar aria-label="Fechar">${ICONE.fechar}</button></div>
+    <form id="eb-form">
+      <label class="campo"><span>Nome</span><input name="nome" value="${esc(p.nome)}" maxlength="28" required></label>
+      <label class="campo"><span>Preço por unidade (R$) · 0 = você digita o valor na hora</span><input name="preco" inputmode="decimal" value="${esc(Number(p.preco).toLocaleString('pt-BR', { minimumFractionDigits: 2 }))}"></label>
+      <p class="sub">Este produto também é um botão do Balcão: o que mudar aqui muda lá.</p>
+      <div class="botoes"><button class="btn btn-perigo" type="button" id="eb-apagar">${ICONE.lixo.replace('<svg', '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"')} Apagar</button>
+        <button class="btn btn-primario" type="submit">Salvar</button></div>
+    </form>`);
+  const lista = botoesBalcao(cfg).map(s => ({ ...s }));
+  const pos = lista.findIndex(s => s.nome === p.nome);
+  const gravar = async (nova, msg) => {
+    await salvarCampoCfg('balcao', nova);
+    fecharModal(); avisar(msg); aoMudar();
+  };
+  caixa.querySelector('#eb-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target, nome = f.nome.value.trim(), preco = lerNumero(f.preco.value || '0');
+    if (!nome) return avisar('Dê um nome ao produto', 'erro');
+    if (!(preco >= 0)) return avisar('Preço inválido', 'erro');
+    if (lista.some((s, i) => i !== pos && s.nome.toLowerCase() === nome.toLowerCase())) return avisar(`Já existe "${nome}" no balcão`, 'erro');
+    if (pos < 0) lista.push({ nome, preco }); else lista[pos] = { nome, preco: Math.round(preco * 100) / 100 };
+    try { await gravar(lista, 'Produto salvo'); } catch (err) { avisar(err.message, 'erro'); }
+  });
+  caixa.querySelector('#eb-apagar').addEventListener('click', async () => {
+    if (lista.length <= 1) return avisar('O balcão precisa de pelo menos um botão', 'erro');
+    if (!(await confirmar(`Apagar "${p.nome}"? Ele sai da lista de produtos e dos botões do Balcão. Pedidos antigos não mudam.`, { ok: 'Apagar', perigo: true }))) return;
+    try { await gravar(lista.filter((_, i) => i !== pos), 'Produto apagado'); } catch (err) { avisar(err.message, 'erro'); }
+  });
+}

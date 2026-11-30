@@ -5,18 +5,10 @@ import { esc, avisar, titulo, confirmar, abrirModal, fecharModal, ICONE } from '
 import { emCentavos } from '../calc.js';
 import { carregarCfg, salvarCampoCfg } from './configuracoes.js';
 import { NOMES_FORMA } from './receber.js';
+import { BALCAO_RAMO, botoesBalcao, textosRamo } from '../ramos.js';
 
-// Botões de exemplo: o Johen ajusta nomes e preços em "Editar botões".
-export const SERVICOS_PADRAO = [
-  { nome: 'Impressão P&B', preco: 1 },
-  { nome: 'Impressão colorida', preco: 2 },
-  { nome: 'Xerox P&B', preco: 0.5 },
-  { nome: 'Xerox colorida', preco: 2 },
-  { nome: 'Frente e verso P&B', preco: 1.5 },
-  { nome: 'Foto 10×15', preco: 3 },
-  { nome: 'Digitalização', preco: 2 },
-  { nome: 'Plastificação', preco: 5 }
-];
+// Botões de exemplo da gráfica (cada ramo tem os seus em js/ramos.js); o dono ajusta em "Editar botões".
+export const SERVICOS_PADRAO = BALCAO_RAMO.grafica;
 
 let carrinho = [];          // [{ nome, preco, qtd }]
 let totalManual = null;     // centavos digitados pelo Johen (desconto); null = automático
@@ -29,11 +21,11 @@ export async function montar(el, _p, vivo, { painel = false, aoRegistrar } = {})
   if (!painel) titulo('Balcão');
   const cfg = await carregarCfg();
   if (!vivo()) return;
-  let servicos = Array.isArray(cfg.balcao) && cfg.balcao.length ? cfg.balcao : SERVICOS_PADRAO;
+  let servicos = botoesBalcao(cfg);
 
   el.innerHTML = `
     <div class="cabeca">${painel ? '<span style="flex:1"></span>' : '<h2>Balcão</h2>'}<button class="btn btn-peq" id="b-editar">${ICONE.editar.replace('<svg', '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"')} Editar botões</button></div>
-    <p class="sub">Impressões e cópias rápidas, sem cliente. Toque para somar; toque e segure para tirar um.</p>
+    <p class="sub">${esc(textosRamo(cfg).balcaoSub)} Toque para somar; toque e segure para tirar um.</p>
     <div class="bal-grade" id="b-grade"></div>
     <section class="cartao bal-caixa" id="b-caixa"></section>
     <section class="cartao"><div class="cabeca"><h3 style="flex:1">Vendas de hoje</h3><span class="valor" id="b-hoje-total"></span></div><div id="b-hoje"><p class="sub">Carregando…</p></div></section>`;
@@ -45,7 +37,7 @@ export async function montar(el, _p, vivo, { painel = false, aoRegistrar } = {})
     grade.innerHTML = servicos.map((s, i) => {
       const q = carrinho.find(x => x.nome === s.nome)?.qtd || 0;
       return `<button type="button" class="bal-btn${q ? ' tem' : ''}" data-s="${i}" aria-label="${esc(s.nome)}, ${esc(precoTxt(s.preco))}${q ? `, ${q} no caixa` : ''}">
-        <span class="bal-nome">${esc(s.nome)}</span><span class="bal-preco">${esc(precoTxt(s.preco))}</span>${q ? `<span class="bal-qtd">${q}</span>` : ''}</button>`;
+        <span class="bal-nome">${esc(s.nome)}</span><span class="bal-preco">${Number(s.preco) > 0 ? esc(precoTxt(s.preco)) : 'preço na hora'}</span>${q ? `<span class="bal-qtd">${q}</span>` : ''}</button>`;
     }).join('');
   }
 
@@ -76,6 +68,10 @@ export async function montar(el, _p, vivo, { painel = false, aoRegistrar } = {})
     const s = servicos[i];
     const it = carrinho.find(x => x.nome === s.nome);
     if (it) it.qtd = Math.max(0, it.qtd + n);
+    else if (n > 0 && !(Number(s.preco) > 0)) {
+      // botão sem preço fixo (ex.: troca de tela): pergunta o valor desta venda
+      return pedirPreco(s.nome).then(v => { if (v > 0) { carrinho.push({ nome: s.nome, preco: v, qtd: n }); totalManual = null; desenhar(); } });
+    }
     else if (n > 0) carrinho.push({ nome: s.nome, preco: Number(s.preco) || 0, qtd: n });
     carrinho = carrinho.filter(x => x.qtd > 0);
     totalManual = null;
@@ -179,7 +175,7 @@ function editarBotoes(lista, aoSalvar) {
   const desenhar = () => {
     area.innerHTML = `
       <div class="modal-topo"><h2>Botões do balcão</h2><button class="icone-btn" data-fechar-be aria-label="Fechar">${ICONE.fechar}</button></div>
-      <p class="sub">Nome curto e preço por unidade (por folha, cópia ou foto). Arraste pelo <b>⠿</b> para mudar a ordem.</p>
+      <p class="sub">Nome curto e preço por unidade (preço 0 = você digita o valor na hora). Arraste pelo <b>⠿</b> para mudar a ordem.</p>
       <div class="be-lista">${itens.map((s, i) => `<div class="campo-linha be-item" data-pos="${i}">
         <button class="be-alca" type="button" data-alca="${i}" aria-label="Arrastar ${esc(s.nome || 'botão')} (ou use as setas para cima e para baixo)">⠿</button>
         <label class="campo" style="flex:2"><span>Serviço</span><input data-i="${i}" data-c="nome" value="${esc(s.nome)}" maxlength="28"></label>
@@ -259,4 +255,21 @@ function editarBotoes(lista, aoSalvar) {
     });
   }
   desenhar();
+}
+
+// valor de um botão sem preço fixo, digitado na hora da venda
+function pedirPreco(nome) {
+  return new Promise(resolve => {
+    let ok = false;
+    const caixa = abrirModal(`<div class="modal-topo"><h2>${esc(nome)}</h2><button class="icone-btn" data-fechar aria-label="Fechar">${ICONE.fechar}</button></div>
+      <form id="pp-form"><label class="campo"><span>Valor cobrado (R$)</span><input name="v" inputmode="decimal" autocomplete="off" required></label>
+      <button class="btn btn-primario btn-bloco" type="submit">Somar no caixa</button></form>`, { fechar: () => { if (!ok) resolve(null); } });
+    const campo = caixa.querySelector('[name=v]'); setTimeout(() => campo.focus(), 50);
+    caixa.querySelector('#pp-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const v = lerNumero(campo.value);
+      if (!(v > 0)) return avisar('Digite o valor', 'erro');
+      ok = true; fecharModal(); resolve(Math.round(v * 100) / 100);
+    });
+  });
 }

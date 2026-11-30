@@ -5,7 +5,7 @@ import { esc, avisar, titulo, lerForm, confirmar, ICONE } from '../ui.js';
 import { exportarPlanilha } from '../exportar.js';
 import { estadoPush, ativarPush, desativarPush, testarLembrete } from '../lembrete.js';
 import { NEGOCIO_PADRAO } from '../config.js';
-import { RAMOS, ramoDe, nomesEtapas, ETAPAS_MEIO, NOMES_BASE, aplicarRamo } from '../ramos.js';
+import { RAMOS, ramoDe, nomesEtapas, ETAPAS_MEIO, NOMES_BASE, aplicarRamo, textosRamo } from '../ramos.js';
 
 const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const ETAPAS_EDITAVEIS = [...ETAPAS_MEIO, 'pronto', 'entregue'];
@@ -287,9 +287,10 @@ export async function montar(el) {
 
 export async function montarMais(el) {
   titulo('Mais');
+  const cfg = await carregarCfg().catch(() => ({}));
   const item = (href, nome, det) => `<li><a class="lista-item" href="${href}"><span class="meio"><span class="nome">${nome}</span><span class="det">${det}</span></span>${ICONE.seta.replace('<svg', '<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"')}</a></li>`;
   el.innerHTML = `<ul class="lista">
-    ${item('#balcao', 'Balcão', 'Impressões e cópias rápidas, sem cliente')}
+    ${item('#balcao', 'Balcão', textosRamo(cfg).balcaoSub.replace('.', ''))}
     ${item('#desempenho', 'Desempenho', 'Gráficos de vendas, pedidos, clientes e WhatsApp')}
     ${item('#historico', 'Histórico', 'Tudo que foi pago: sinais, pagamentos e balcão')}
     ${item('#receber', 'A receber', 'Quem deve e quanto, registrar pagamento')}
