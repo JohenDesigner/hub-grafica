@@ -177,6 +177,14 @@ try {
   await pg.goto(BASE + '#receber'); await pg.waitForSelector('.numero-grande');
   ok((await texto('.numero-grande')) === 'R$ 120,50', 'A receber mostra R$ 120,50');
   await print('08-receber');
+  ok(await pg.isHidden('#voltar') === false, 'A receber tem botão Voltar');
+  await pg.click('.lista .meio'); await pg.waitForURL(/#pedido\//);
+  ok(await pg.isVisible('#voltar'), 'pedido tem botão Voltar');
+  await pg.click('#voltar'); await pg.waitForURL(/#receber$/); await pg.waitForSelector('.numero-grande');
+  ok(true, 'Voltar do pedido volta pra lista A receber');
+  await pg.goto(BASE + '#pedidos'); await pg.waitForSelector('#pd-abas');
+  ok(await pg.isHidden('#voltar'), 'tela principal (Pedidos) não tem Voltar');
+  await pg.goto(BASE + '#receber'); await pg.waitForSelector('.numero-grande');
   await pg.click('[data-pagar]'); await pg.fill('#f-pag [name=valor]', '130'); await pg.click('#f-pag [type=submit]'); await esperar(200);
   ok((await texto('#toast')).includes('Valor maior que o que falta receber (R$ 120,50)'), 'bloqueia pagamento acima do saldo');
   await pg.fill('#f-pag [name=valor]', '120,50'); await pg.click('[data-forma=dinheiro]'); await pg.click('#f-pag [type=submit]');

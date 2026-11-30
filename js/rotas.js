@@ -4,6 +4,25 @@ import { modalSujo, segurarModal, fecharModal, confirmar } from './ui.js';
 const rotas = {};
 const SECAO = { balcao: 'inicio', desempenho: 'inicio', conversa: 'conversas', pedido: 'pedidos', cliente: 'clientes', receber: 'mais', historico: 'mais', configuracoes: 'mais', lixeira: 'mais' };
 
+// telas principais (botões do menu) não têm Voltar; as outras voltam pra tela de onde veio ou, se abriu direto, pra seção
+const PRINCIPAIS = ['inicio', 'conversas', 'orcamento', 'pedidos', 'produtos', 'clientes', 'mais'];
+const PAI = { ...SECAO, orcamento: 'pedidos', receber: 'mais', historico: 'mais', configuracoes: 'mais', lixeira: 'mais' };
+// quantas telas dá pra voltar dentro do hub (guardado em history.state pra acertar quando usa o voltar do navegador)
+let profundidade = 0;
+function marcarHistorico() {
+  const n = history.state?.n;
+  if (Number.isInteger(n)) profundidade = n;
+  else { profundidade = primeiraTela ? 0 : profundidade + 1; history.replaceState({ ...(history.state || {}), n: profundidade }, ''); }
+  primeiraTela = false;
+}
+let primeiraTela = true;
+export function voltar() {
+  if (profundidade > 0) { history.back(); return; }
+  const [nome] = rotaAtual();
+  location.hash = '#' + (PAI[nome] || 'inicio');
+}
+export const temVoltar = (nome, param) => !PRINCIPAIS.includes(nome) || (nome === 'orcamento' && !!param && param !== 'novo-pedido');
+
 export function registrar(nome, def) { rotas[nome] = def; }
 export function ir(nome, params) {
   const h = '#' + (params ? `${nome}/${params}` : nome);
@@ -43,6 +62,9 @@ async function render() {
   guarda = null;
   const [nome, param] = rotaAtual();
   const r = rotas[nome] || rotas.inicio;
+  marcarHistorico();
+  const bv = document.getElementById('voltar');
+  if (bv) bv.hidden = !temVoltar(rotas[nome] ? nome : 'inicio', param);
   const secao = SECAO[nome] || nome;
   document.querySelectorAll('#nav a').forEach(a => {
     const ativo = a.dataset.rota === secao;
@@ -64,6 +86,7 @@ async function render() {
 export function recarregar() { render(); }
 export function iniciar() {
   addEventListener('hashchange', aoTrocarHash);
+  document.getElementById('voltar')?.addEventListener('click', voltar);
   addEventListener('beforeunload', e => { if (modalSujo() || pendente()) { e.preventDefault(); e.returnValue = ''; } });
   render();
 }

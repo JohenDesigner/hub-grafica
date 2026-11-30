@@ -32,6 +32,11 @@ svg{display:block}
 .topo{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;height:56px;padding:0 16px;
   background:color-mix(in srgb,var(--fundo) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--linha)}
 .topo-marca img{width:32px;height:32px;border-radius:8px;background:var(--laranja);padding:4px;filter:none}
+.topo-voltar{display:inline-flex;align-items:center;gap:2px;height:40px;padding:0 12px 0 6px;margin-left:-6px;border:1px solid var(--linha);border-radius:999px;background:var(--cartao);color:var(--texto);font:inherit;font-size:15px;font-weight:600;cursor:pointer;flex:none}
+.topo-voltar[hidden]{display:none}
+.topo-voltar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.topo-voltar:hover{border-color:var(--laranja);color:var(--laranja)}
+.topo-voltar:not([hidden]) + .topo-marca{display:none}
 .topo h1{font-size:19px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .estado-rede{font-size:12px;font-weight:700;color:var(--alerta);background:var(--t-alerta);padding:3px 9px;border-radius:999px}
 .faixa-pendentes{position:sticky;top:56px;z-index:19;background:var(--t-alerta);color:var(--alerta);font-size:14px;font-weight:600;padding:8px 16px;border-bottom:1px solid var(--linha)}
