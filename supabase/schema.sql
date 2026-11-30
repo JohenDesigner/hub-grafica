@@ -183,3 +183,7 @@ $$);
 alter table fichas add column if not exists pronto_aviso_status text;
 alter table fichas add column if not exists pronto_aviso_em timestamptz;
 update fichas set pronto_aviso_status = 'antes_do_robo' where etapa in ('pronto', 'entregue') and pronto_aviso_status is null;
+
+-- 30/11/2026: lembrete das pendências (robô lembrete-robo, WhatsApp + notificação, horários em cfg.lembrete_horas)
+-- tabelas push_inscricoes (aparelhos), robo_segredos (chave privada das notificações, nome 'vapid') e lembrete_envios (1 por dia/hora)
+-- cron 'lembrete-robo' a cada hora no minuto 0 (o robô confere se a hora de Brasília está na lista)

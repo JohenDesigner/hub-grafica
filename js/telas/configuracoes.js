@@ -3,6 +3,7 @@ import { obter, salvar, usuarioAtual, sair } from '../db.js';
 import { PADRAO } from '../whatsapp.js';
 import { esc, avisar, titulo, lerForm, confirmar, ICONE } from '../ui.js';
 import { exportarPlanilha } from '../exportar.js';
+import { estadoPush, ativarPush, desativarPush, testarLembrete } from '../lembrete.js';
 
 export const PADRAO_CFG = {
   nome: 'Johen Arte Grafica',
@@ -17,7 +18,11 @@ export const PADRAO_CFG = {
   validade_dias: 7,
   dias_adesivo: 3,   // adesivo vai pra produção X dias depois de virar pedido, mesmo sem aprovação da arte
   posvenda_ativo: true, // robô de pós-venda manda mensagem sozinho depois do Entregue
-  pronto_auto: true,    // robô avisa o cliente sozinho quando o pedido vira Pronto
+  pronto_auto: true,
+  lembrete_whatsapp: true, // robô de lembrete (9h e 15h) manda as pendências no WhatsApp da Johen
+  lembrete_push: true,     // …e notificação nos aparelhos ativados
+  lembrete_horas: [9, 15],
+  lembrete_numero: '',     // vazio = usa o WhatsApp da gráfica    // robô avisa o cliente sozinho quando o pedido vira Pronto
   horas_posvenda: 3,    // quantas horas depois do Entregue
   validade_chave_frete: '2027-11-29', // token "Johen" do Melhor Envio (frete automático do site), criado em 29/11/2026
   textos: {},
@@ -63,6 +68,12 @@ export async function carregarCfg() {
   return cache;
 }
 
+// "9h, 15h" → [9, 15]
+export function lerHoras(txt) {
+  const h = [...new Set(String(txt || '').match(/\d{1,2}/g)?.map(Number).filter(x => x >= 0 && x <= 23) || [])].sort((a, b) => a - b);
+  return h.length ? h : [9, 15];
+}
+
 const NOMES_TEXTO = { orcamento: 'Orçamento', arte: 'Arte para aprovar', pronto: 'Pedido pronto', pronto_correios: 'Pedido pronto (vai pelos Correios)', postagem: 'Pedido postado (código de rastreio)', avaliacao: 'Pedir avaliação no Google (pedido entregue)', cobranca: 'Cobrança' };
 const MARCADORES = '{cliente} {produtos} {numero} {itens} {total} {sinal} {prazo} {validade} {pix} {recebedor} {endereco} {horario} {saldo} {grafica} {avaliacao} {rastreio} {rastreio_link}';
 
@@ -98,6 +109,21 @@ export async function montar(el) {
       <label class="campo-linha" style="align-items:center;gap:8px"><input type="checkbox" name="posvenda_ativo" ${cfg.posvenda_ativo !== false ? 'checked' : ''}> <span>Ligado: manda mensagem sozinho depois que o pedido vira Entregue</span></label>
       <label class="campo"><span>Mandar quantas horas depois do Entregue</span><input name="horas_posvenda" type="number" min="1" max="72" value="${esc(cfg.horas_posvenda ?? 3)}" inputmode="numeric"></label>
       <p class="sub">Sai pelo número oficial do hub, agradecendo, perguntando se ficou tudo certo e com o botão "Avaliar no Google". Só manda das 10h às 20h; se cair fora desse horário, vai às 10h do dia seguinte.</p>
+      <h3 style="margin-top:20px">Lembretes das pendências</h3>
+      <p class="sub">Nos horários abaixo o hub avisa o que precisa de atenção (adesivos pra produção, atrasados, prontos parados, Correios, orçamentos…). Se não tiver nada pendente, não manda nada.</p>
+      <label class="campo"><span>Horários (separe com vírgula)</span><input name="lembrete_horas" value="${esc((cfg.lembrete_horas || [9, 15]).map(h => h + 'h').join(', '))}" placeholder="9h, 15h" autocomplete="off"></label>
+      <label class="campo-linha" style="align-items:center;gap:8px"><input type="checkbox" name="lembrete_whatsapp" ${cfg.lembrete_whatsapp !== false ? 'checked' : ''}> <span>Mandar no WhatsApp (pelo número oficial do hub)</span></label>
+      <label class="campo"><span>WhatsApp que recebe o lembrete</span><input name="lembrete_numero" value="${esc(cfg.lembrete_numero || '')}" placeholder="${esc(cfg.whatsapp)} (o da gráfica)" inputmode="tel"></label>
+      <label class="campo-linha" style="align-items:center;gap:8px"><input type="checkbox" name="lembrete_push" ${cfg.lembrete_push !== false ? 'checked' : ''}> <span>Mandar notificação nos aparelhos ativados</span></label>
+      <div class="cartao" style="margin:8px 0;padding:12px" id="cfg-push">
+        <b>Notificação neste aparelho</b> <span class="selo" id="cfg-push-estado">…</span>
+        <p class="sub" id="cfg-push-dica"></p>
+        <div class="botoes"><button type="button" class="btn btn-peq btn-primario" id="cfg-push-ativar" hidden>Ativar neste aparelho</button>
+          <button type="button" class="btn btn-peq" id="cfg-push-desativar" hidden>Desativar neste aparelho</button>
+          <button type="button" class="btn btn-peq" id="cfg-push-teste" hidden>Testar notificação aqui</button></div>
+      </div>
+      <button type="button" class="btn btn-bloco" id="cfg-lembrete-teste">Mandar o lembrete agora (WhatsApp + notificação)</button>
+      <p class="sub">No PC, a notificação chega com o Chrome aberto (pode estar minimizado). No celular, chega mesmo com o hub fechado. No iPhone, só com o hub instalado na tela inicial.</p>
       <div class="campo"><span>Logo do PDF</span>
         <div class="campo-linha" style="align-items:center">
           <img id="cfg-logo" src="${esc(cfg.logo || 'img/logo-wordmark.webp')}" alt="" style="height:40px;max-width:160px;object-fit:contain;background:#fff;border-radius:8px;padding:4px">
@@ -134,6 +160,39 @@ export async function montar(el) {
     el.querySelector(`[name="texto_${b.dataset.padrao}"]`).value = PADRAO[b.dataset.padrao];
   }));
 
+  // notificação neste aparelho (lembrete das pendências)
+  const DICAS = {
+    'sem-suporte': ['não disponível', 'Este navegador não recebe notificações. No iPhone, instale o hub na tela inicial (Compartilhar › Adicionar à Tela de Início) e abra por lá.'],
+    bloqueado: ['bloqueada', 'O navegador está bloqueando. Clique no cadeado ao lado do endereço › Notificações › Permitir, e recarregue.'],
+    ativo: ['ativa', 'Este aparelho recebe o lembrete nos horários acima.'],
+    desligado: ['desligada', 'Toque em "Ativar neste aparelho" e permita as notificações.']
+  };
+  async function mostrarPush() {
+    const st = await estadoPush().catch(() => 'sem-suporte');
+    const [rot, dica] = DICAS[st];
+    const selo = el.querySelector('#cfg-push-estado');
+    if (!selo) return;
+    selo.textContent = rot; selo.className = 'selo ' + (st === 'ativo' ? 'ok' : st === 'desligado' ? '' : 'alerta');
+    el.querySelector('#cfg-push-dica').textContent = dica;
+    el.querySelector('#cfg-push-ativar').hidden = st !== 'desligado';
+    el.querySelector('#cfg-push-desativar').hidden = st !== 'ativo';
+    el.querySelector('#cfg-push-teste').hidden = st !== 'ativo';
+  }
+  mostrarPush();
+  const ocupado = async (b, fn) => { b.disabled = true; try { await fn(); } catch (err) { avisar(err.message, 'erro'); } b.disabled = false; mostrarPush(); };
+  el.querySelector('#cfg-push-ativar').addEventListener('click', e => ocupado(e.currentTarget, async () => { await ativarPush(); avisar('Notificação ativada neste aparelho'); }));
+  el.querySelector('#cfg-push-desativar').addEventListener('click', e => ocupado(e.currentTarget, async () => { await desativarPush(); avisar('Notificação desativada neste aparelho'); }));
+  el.querySelector('#cfg-push-teste').addEventListener('click', e => ocupado(e.currentTarget, async () => {
+    const r = await testarLembrete({ soEsteAparelho: true });
+    avisar(r.push?.ok ? 'Notificação enviada: deve aparecer em instantes' : 'Não chegou: ' + (r.push?.erros?.[0] || r.push?.erro || 'aparelho não encontrado'), r.push?.ok ? undefined : 'erro');
+  }));
+  el.querySelector('#cfg-lembrete-teste').addEventListener('click', e => ocupado(e.currentTarget, async () => {
+    const r = await testarLembrete();
+    const w = r.whatsapp?.ok ? 'WhatsApp enviado' : 'WhatsApp: ' + (r.whatsapp?.cod === 132001 ? 'o modelo ainda está esperando aprovação da Meta' : r.whatsapp?.erro || r.whatsapp?.pulou || 'não foi');
+    const p = r.push?.ok ? `notificação em ${r.push.ok} ${r.push.ok === 1 ? 'aparelho' : 'aparelhos'}` : 'nenhum aparelho com notificação ativada';
+    avisar(`${w} · ${p}`, r.whatsapp?.ok || r.push?.ok ? undefined : 'erro');
+  }));
+
   el.querySelector('#f-cfg').addEventListener('submit', async e => {
     e.preventDefault();
     const d = lerForm(e.target);
@@ -147,6 +206,8 @@ export async function montar(el) {
       pix: d.pix, recebedor: d.recebedor, horario: d.horario, validade_dias: Math.max(1, parseInt(d.validade_dias, 10) || 7),
       dias_adesivo: Math.min(60, Math.max(1, parseInt(d.dias_adesivo, 10) || 3)),
       posvenda_ativo: !!d.posvenda_ativo, pronto_auto: !!d.pronto_auto, horas_posvenda: Math.min(72, Math.max(1, parseInt(d.horas_posvenda, 10) || 3)),
+      lembrete_whatsapp: !!d.lembrete_whatsapp, lembrete_push: !!d.lembrete_push, lembrete_numero: String(d.lembrete_numero || '').trim(),
+      lembrete_horas: lerHoras(d.lembrete_horas),
       validade_chave_frete: /^\d{4}-\d{2}-\d{2}$/.test(d.validade_chave_frete || '') ? d.validade_chave_frete : '', logo, textos };
     const btn = e.target.querySelector('[type=submit]'); btn.disabled = true;
     try {
