@@ -494,6 +494,8 @@ values ('comprovantes', 'comprovantes', false, 5242880, '{image/jpeg,image/png,i
 create or replace function public.eh_dono() returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from instancia where chave = 'dono' and valor = auth.uid()::text)
 $$;
+revoke execute on function public.eh_dono() from public, anon;
+grant execute on function public.eh_dono() to authenticated;
 drop policy if exists "dono apaga comprovantes" on storage.objects;
 create policy "dono apaga comprovantes" on storage.objects as permissive for delete to authenticated using (bucket_id = 'comprovantes' and public.eh_dono());
 drop policy if exists "dono le comprovantes" on storage.objects;
