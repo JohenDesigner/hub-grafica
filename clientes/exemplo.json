@@ -2,7 +2,7 @@
   "id": "nome-do-cliente",
   "supabase": { "ref": "codigo-do-projeto-no-supabase" },
   "dono": { "email": "dono@email.com", "senha_inicial": "troque-no-primeiro-acesso" },
-  "app": { "nome": "Hub Nome do Negócio", "cor": "#E8650A" },
+  "app": { "nome": "Hub Nome do Negócio", "cor": "#E8650A", "cores": { "claro": "", "escuro": "" }, "icones": "" },
   "hub_url": "https://usuario-github.github.io/hub-nome-do-cliente/",
   "site_origens": ["https://site-do-cliente.com.br"],
   "cupons": {},
@@ -24,6 +24,7 @@
     "recebedor": "NOME QUE APARECE NO PIX",
     "site": "",
     "catalogo_url": "",
-    "link_avaliacao": ""
+    "link_avaliacao": "",
+    "sistema_os": ""
   }
 }

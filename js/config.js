@@ -28,5 +28,6 @@ export const NEGOCIO_PADRAO = {
   site: 'https://johendesigner.github.io/Johen-site/',
   catalogo_url: 'https://johendesigner.github.io/Johen-site/dados/produtos.json', // vazio = sem catálogo do site
   link_avaliacao: 'https://g.page/r/CWKTHinBP02gEAE/review',
+  sistema_os: 'FpqSystem',        // sistema onde a OS também é aberta (vazio = só "Nº da OS")
   validade_chave_frete: '2027-11-29' // token "Johen" do Melhor Envio (frete automático do site), criado em 29/11/2026
 };

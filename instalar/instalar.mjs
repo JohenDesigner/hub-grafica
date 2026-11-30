@@ -21,6 +21,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, webcrypto } from 'node:crypto';
+import { aplicarIcones, estiloCores } from './temas.mjs';
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const API = 'https://api.supabase.com/v1';
@@ -154,11 +155,21 @@ export const NEGOCIO_PADRAO = ${JSON.stringify({ ramo: 'grafica', ...c.negocio }
   let html = readFileSync(join(RAIZ, 'index.html'), 'utf8')
     .replace(/<title>[^<]*<\/title>/, `<title>${c.app.nome}</title>`)
     .replace(/<h1 id="titulo">[^<]*<\/h1>/, `<h1 id="titulo">${c.app.nome}</h1>`)
+    .replace(/<h2 id="login-titulo">[^<]*<\/h2>/, `<h2 id="login-titulo">${c.app.nome}</h2>`)
     .replace(/alt="[^"]*" class="login-logo"/, `alt="${c.negocio.nome}" class="login-logo"`);
   if (c.app.cor) html = html.replace(/<meta name="theme-color" content="[^"]*">/, `<meta name="theme-color" content="${c.app.cor}">`);
   // cor principal do cliente no app inteiro (botões, menu, destaques)
-  if (c.app.cor) html = html.replace('</head>', `<style>:root{--laranja:${c.app.cor};--laranja-esc:color-mix(in srgb,${c.app.cor} 85%,#000);--t-laranja:color-mix(in srgb,${c.app.cor} 14%,#fff)}@media (prefers-color-scheme:dark){:root{--t-laranja:color-mix(in srgb,${c.app.cor} 22%,#000)}}</style>
+  // logo própria colorida: não inverte as cores no modo escuro (só a logo padrão, preta, precisa)
+  const estilo = estiloCores(c.app) + (existsSync(join(proprios, 'img')) ? '@media (prefers-color-scheme:dark){.login-logo{filter:none}}' : '');
+  if (estilo) html = html.replace('</head>', `<style>${estilo}</style>
 </head>`);
+  // desenhos do menu (ex.: app.icones = "clinica" → instrumentos médicos)
+  html = aplicarIcones(html, c.app.icones);
+  // sem WhatsApp oficial não chega conversa nenhuma: tira a aba Conversas do menu
+  if (!c.whatsapp.phone_id) {
+    html = html.replace(/\s*<a href="#conversas" data-rota="conversas">[\s\S]*?<\/a>/, '')
+      .replace('</head>', '<style>.nav{grid-template-columns:repeat(6,1fr)}</style>\n</head>');
+  }
   writeFileSync(join(saida, 'index.html'), html);
   // cache do app separado por cliente
   const sw = join(saida, 'sw.js');

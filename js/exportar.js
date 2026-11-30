@@ -20,7 +20,7 @@ export async function exportarPlanilha() {
     const pago = pg.reduce((s, p) => s + Number(p.valor_centavos), 0);
     return { 'Nº': f.numero, Cliente: cli.get(f.cliente_id)?.nome || '', Etapa: NOMES_ETAPA[f.etapa], 'Total (R$)': reais(f.total_centavos),
       'Pago (R$)': reais(pago), 'Falta (R$)': reais(saldoAberto(f.total_centavos, pg)), Prazo: f.prazo ? data(f.prazo) : '',
-      'OS FpqSystem': f.os_fpq, Itens: (f.itens || []).map(i => `${i.quantidade}× ${i.nome}`).join('; '),
+      OS: f.os_fpq, Itens: (f.itens || []).map(i => `${i.quantidade}× ${i.nome}`).join('; '),
       'Criado em': data(f.criado_em), Excluído: f.excluido_em ? 'sim' : '' };
   });
   const abaPags = pags.map(p => ({ 'Pedido nº': num.get(p.ficha_id) ?? '', Data: data(p.pago_em), 'Valor (R$)': reais(p.valor_centavos), Forma: p.forma, Tipo: p.tipo }));

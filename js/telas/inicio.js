@@ -8,6 +8,7 @@ import { pendencias } from '../pendencias.js';
 import { carregarCfg, salvarCampoCfg } from './configuracoes.js';
 import { confirmar, avisar, abrirModal } from '../ui.js';
 import { NOMES_FORMA } from './receber.js';
+import { textosRamo } from '../ramos.js';
 
 const PERIODOS = [['7d', '7 dias'], ['30d', '30 dias'], ['12m', '12 meses']];
 let periodo = '30d';
@@ -105,9 +106,9 @@ export async function montar(el, _p, vivo) {
 
   el.innerHTML = `
     <div class="atalhos">
-      <a class="atalho laranja" href="#orcamento">Novo orçamento<small>calcula com os preços do site</small></a>
+      <a class="atalho laranja" href="#orcamento">Novo orçamento<small>${esc(textosRamo(cfg).orcamento)}</small></a>
       <a class="atalho turquesa" href="#orcamento/novo-pedido">Novo pedido<small>já vira pedido ao salvar</small></a>
-      <a class="atalho escuro" href="#balcao">Balcão<small>impressão e cópia rápida</small></a>
+      <a class="atalho escuro" href="#balcao">Balcão<small>${esc(textosRamo(cfg).balcao)}</small></a>
       <a class="atalho azul" href="#historico">Histórico<small>tudo que foi pago, com a soma</small></a>
     </div>
     ${alertas.length ? `<section class="alertas" aria-label="Precisa de atenção">${alertas.map(([tipo, txt, href]) => `<a class="alerta-item ${tipo}" href="${href}"><span class="alerta-ponto" aria-hidden="true"></span><span>${esc(txt)}</span><span class="alerta-seta" aria-hidden="true">›</span></a>`).join('')}</section>` : ''}

@@ -9,7 +9,9 @@ import { carregarCfg } from './configuracoes.js';
 import { registrarPagamento, NOMES_FORMA } from './receber.js';
 import { escolherVersao } from '../conflito.js';
 import { pdfOrcamento } from '../pdf.js';
-import { textoAprovacao, TODAS_ETAPAS } from '../ramos.js';
+import { textoAprovacao, TODAS_ETAPAS, textosRamo } from '../ramos.js';
+import { NEGOCIO_PADRAO } from '../config.js';
+const SISTEMA_OS = NEGOCIO_PADRAO.sistema_os || '';
 
 // "Pedidos" = só orçamento que virou pedido (sem orçamento e sem cancelado)
 const ABAS = [['todos', 'Todos'], ['pedidos', 'Pedidos'], ['atrasados', 'Atrasados'], ['adesivos', 'Adesivos p/ produção'], ['correios', '📦 Correios'], ...ETAPAS.map(e => [e, NOMES_ETAPA[e]]), ['cancelado', 'Cancelados'], ['lixeira', 'Lixeira']];
@@ -38,7 +40,7 @@ export async function montarLista(el, aba = 'todos', vivo) {
   el.innerHTML = `
     <div class="cabeca"><h2>${lixeira ? 'Lixeira' : 'Pedidos'}</h2><a class="btn btn-primario" href="#orcamento">${ICONE.mais.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4"')}Novo</a></div>
     <div class="abas" id="pd-abas">${ABAS.filter(([k]) => !['adesivos', 'correios'].includes(k) || aba === k || conta(k)).map(([k, n]) => `<button type="button" data-aba="${k}" aria-pressed="${k === aba}">${esc(n)}${k !== 'lixeira' && !lixeira ? ` (${conta(k)})` : ''}</button>`).join('')}</div>
-    <label class="campo"><span>Buscar por nº, cliente ou OS do FpqSystem</span><input id="pd-busca" type="search" autocomplete="off"></label>
+    <label class="campo"><span>Buscar por nº, cliente ou OS${SISTEMA_OS ? ' do ' + esc(SISTEMA_OS) : ''}</span><input id="pd-busca" type="search" autocomplete="off"></label>
     ${lixeira ? '<p class="sub">Pedidos excluídos ficam aqui por 30 dias e depois somem.</p>' : ''}
     <div id="pd-lista"></div>`;
 
@@ -202,9 +204,9 @@ export async function montarDetalhe(el, id, vivo) {
       <h3>Detalhes</h3>
       <div class="grade-2">
         <label class="campo"><span>Prazo</span><input type="date" name="prazo" value="${esc(ficha.prazo || '')}"></label>
-        <label class="campo"><span>Nº da OS no FpqSystem</span><input name="os_fpq" value="${esc(ficha.os_fpq || '')}" autocomplete="off"></label>
+        <label class="campo"><span>Nº da OS${SISTEMA_OS ? ' no ' + esc(SISTEMA_OS) : ''}</span><input name="os_fpq" value="${esc(ficha.os_fpq || '')}" autocomplete="off"></label>
       </div>
-      <label class="campo"><span>Link da arte (Drive, WhatsApp…)</span>
+      <label class="campo"><span>${esc(textosRamo(cfg).link)}</span>
         <div class="campo-linha"><input name="link_arte" type="url" value="${esc(ficha.link_arte || '')}" placeholder="https://" style="flex:1">
         ${ficha.link_arte ? `<a class="btn btn-peq" href="${esc(ficha.link_arte)}" target="_blank" rel="noopener">Abrir</a>` : ''}</div></label>
       <label class="campo"><span>Observações</span><textarea name="observacoes">${esc(ficha.observacoes || '')}</textarea></label>

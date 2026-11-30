@@ -53,3 +53,14 @@ export function etapaAoVirarPedido(comSinal) {
 }
 
 export const textoAprovacao = cfg => ramoDe(cfg).aprovacao || 'Pedir aprovação';
+
+// ramos que trabalham com arte (gráfica, comunicação visual, personalizados): textos de arte e impressão
+const COM_ARTE = ['grafica', 'comunicacao_visual', 'personalizados'];
+export function textosRamo(cfg = {}) {
+  const arte = COM_ARTE.includes(cfg.ramo || 'grafica');
+  return {
+    link: arte ? 'Link da arte (Drive, WhatsApp…)' : 'Link de foto ou arquivo (Drive, WhatsApp…)',
+    balcao: (cfg.ramo || 'grafica') === 'grafica' ? 'impressão e cópia rápida' : 'venda rápida, sem cadastro',
+    orcamento: cfg.catalogo_url ? 'calcula com os preços do site' : 'monta o valor e manda no WhatsApp',
+  };
+}

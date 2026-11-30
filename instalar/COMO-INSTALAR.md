@@ -28,9 +28,12 @@ Copie `clientes/exemplo.json` para `clientes/<id-do-cliente>.json` (ex.: `client
 | `supabase.ref` | o código do projeto do passo 1 |
 | `dono.email` / `dono.senha_inicial` | login do cliente no hub (ele troca a senha depois em "Esqueci a senha") |
 | `app.nome` / `app.cor` | nome que aparece na aba do navegador e a cor principal |
+| `app.cores.claro` / `app.cores.escuro` | tons extras da marca (links, destaques); opcional |
+| `app.icones` | desenhos do menu: vazio = padrão; `clinica` = instrumentos médicos |
+| `negocio.sistema_os` | nome do sistema onde ele também abre a OS (ex.: FpqSystem); vazio = só "Nº da OS" |
 | `hub_url` | endereço onde o app vai ficar (passo 4), ex.: `https://usuario.github.io/hub-padaria-ana/` |
 | `site_origens` | endereço do site do cliente, se ele tiver loja/pedido pelo site |
-| `whatsapp.phone_id` / `whatsapp.waba_id` | do passo 1.3 (deixe vazio se não usar) |
+| `whatsapp.phone_id` / `whatsapp.waba_id` | do passo 1.3 (deixe vazio se não usar: a aba Conversas some do menu) |
 | `negocio.ramo` | `grafica`, `comunicacao_visual`, `personalizados`, `confeitaria`, `costura`, `oficina`, `assistencia` ou `servicos` |
 | `negocio.*` | nome, endereço, horário, Pix… (o cliente pode mudar tudo depois em Configurações) |
 
