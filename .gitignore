@@ -8,3 +8,4 @@ clientes/*
 !clientes/exemplo.json
 supabase/.temp/
 supabase/.env*
+!clientes/teste-local.json

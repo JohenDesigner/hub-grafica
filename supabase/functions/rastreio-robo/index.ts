@@ -11,7 +11,7 @@ const ME = "https://melhorenvio.com.br/api/v2/me";
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const json = (d: unknown, status = 200) => Response.json(d, { status });
 // o Melhor Envio pede nome e e-mail de contato de quem chama
-const agente = (n: { nome: string; email: string }) => `${n.nome.normalize("NFD").replace(/[̀-ͯ]/g, "")}${n.email ? ` (${n.email})` : ""}`;
+const agente = (n: { nome: string; email: string }) => `${n.nome.normalize("NFD").replace(/\p{M}/gu, "")}${n.email ? ` (${n.email})` : ""}`;
 
 export function etiquetaDoCodigo(lista: unknown, codigo: string) {
   const arr = Array.isArray(lista) ? lista : (lista && typeof lista === "object" ? Object.values(lista as Record<string, unknown>) : []);

@@ -148,7 +148,7 @@ Deno.serve(async (req) => {
   const VERIFY_TOKEN = I.verifyToken;
 
   if (req.method === "GET") {
-    if (VERIFY_TOKEN &&url.searchParams.get("hub.mode") === "subscribe" && url.searchParams.get("hub.verify_token") === VERIFY_TOKEN) {
+    if (VERIFY_TOKEN && url.searchParams.get("hub.mode") === "subscribe" && url.searchParams.get("hub.verify_token") === VERIFY_TOKEN) {
       return new Response(url.searchParams.get("hub.challenge") ?? "", { status: 200 });
     }
     return new Response("forbidden", { status: 403 });

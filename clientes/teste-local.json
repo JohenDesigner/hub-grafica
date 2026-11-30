@@ -1,0 +1,23 @@
+{
+  "id": "oficina-teste",
+  "dono": { "email": "dono@oficina-teste.local", "senha_inicial": "teste123456" },
+  "app": { "nome": "Hub Oficina do Zé", "cor": "#1F6FB2" },
+  "hub_url": "http://localhost:8765/",
+  "site_origens": [],
+  "cupons": {},
+  "whatsapp": {},
+  "negocio": {
+    "ramo": "oficina",
+    "nome": "Oficina do Zé",
+    "dono_nome": "Zé",
+    "descricao": "uma oficina mecânica no centro",
+    "produtos_texto": "revisão, troca de óleo, freios e suspensão",
+    "endereco": "Rua de Teste, 100 – Centro",
+    "whatsapp": "(11) 90000-0000",
+    "email": "dono@oficina-teste.local",
+    "horario": "segunda a sexta, das 8h às 18h",
+    "abre_hora": 8, "fecha_hora": 18, "dias_abertos": [1, 2, 3, 4, 5],
+    "pix": "pix@oficina-teste.local", "recebedor": "JOSÉ TESTE",
+    "site": "", "catalogo_url": "", "link_avaliacao": ""
+  }
+}
