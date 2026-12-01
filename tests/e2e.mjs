@@ -259,9 +259,11 @@ try {
   let enviado = null;
   await pg.route('**/functions/v1/whatsapp-enviar', async r => {
     enviado = JSON.parse(r.request().postData());
+    if (enviado.acao === 'status_convite') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ modelo: { name: 'iniciar_conversa', status: 'APPROVED' }, texto: 'Olá, {{1}}! Aqui é a *Johen Arte Gráfica*. 😊' }) });
     const msg = await pg.evaluate(e => {
       const b = window.__mock.banco();
-      const m = { id: crypto.randomUUID(), user_id: b.sessao?.user?.id || '11111111-1111-4111-8111-111111111111', direcao: 'enviada', tipo: 'text', texto: e.texto, cliente_id: e.cliente_id, telefone: '5511900000002', status: 'sent', lida: true, criado_em: new Date().toISOString() };
+      const convite = e.acao === 'convite';
+      const m = { id: crypto.randomUUID(), user_id: b.sessao?.user?.id || '11111111-1111-4111-8111-111111111111', direcao: 'enviada', tipo: convite ? 'convite' : 'text', texto: convite ? 'Olá! Aqui é a *Johen Arte Gráfica*. 😊' : e.texto, cliente_id: e.cliente_id, telefone: '5511900000002', status: 'sent', lida: true, criado_em: new Date().toISOString() };
       b.t.whatsapp_mensagens.push(m); window.__mock.gravar(); return m;
     }, enviado);
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, mensagem: msg }) });
@@ -317,6 +319,22 @@ try {
   ok(await pg.evaluate(() => window.__mock.banco().t.configuracoes[0]?.dados?.respostas?.length === 10 && window.__mock.banco().t.configuracoes[0].dados.horario === 'seg a sáb, 11h–20h'), 'salvar respostas mantém as configurações');
   await pg.click('#cv-ficha .btn-primario'); await pg.waitForSelector('#o-cliente');
   ok((await texto('#o-cliente')).includes('Carla do Zap'), 'atalho abre o orçamento com o cliente');
+
+  // Nova conversa: contato novo → cadastro → convite (modelo aprovado) → abre a conversa
+  await pg.goto(BASE + '#conversas'); await pg.waitForSelector('#cv-nova');
+  await pg.click('#cv-nova'); await pg.waitForSelector('#cn-lista');
+  ok((await texto('#cn-lista')).includes('Carla do Zap'), 'nova conversa lista clientes com WhatsApp');
+  await pg.click('#cn-novo-box summary');
+  await pg.fill('#cn-novo [name=nome]', 'Dona Neide'); await pg.fill('#cn-novo [name=whatsapp]', '(11) 95555-4321');
+  await pg.click('#cn-novo button[type=submit]'); await pg.waitForSelector('#cn-enviar:not([disabled])');
+  ok((await texto('#modal')).includes('Dona Neide') && (await texto('#modal')).includes('Olá, Dona!'), 'mostra a prévia do convite com o nome');
+  await pg.click('#cn-enviar'); await pg.waitForFunction(() => location.hash.startsWith('#conversa/'));
+  ok(enviado?.acao === 'convite', 'convite enviado pela função do WhatsApp');
+  const neide = await pg.evaluate(() => window.__mock.banco().t.clientes.find(c => c.nome === 'Dona Neide'));
+  ok(neide && neide.whatsapp === '(11) 95555-4321' && (await pg.evaluate(() => location.hash)) === '#conversa/' + neide.id, 'contato novo cadastrado e conversa aberta');
+  await pg.waitForSelector('.conv-bolha');
+  ok(/convite/i.test(await texto('.conv-eu')), 'convite aparece na conversa');
+  ok(await pg.locator('#cv-convite').isVisible(), 'antes da resposta, oferece mandar o convite de novo');
 
   console.log('Balcão');
   await pg.goto(BASE + '#inicio'); await pg.waitForSelector('.atalho.escuro');

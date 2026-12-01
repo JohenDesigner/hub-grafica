@@ -84,6 +84,14 @@ select net.http_post(url := 'https://<ref>.supabase.co/functions/v1/lembrete-rob
   headers := jsonb_build_object('x-robo-chave', (select chave from robo_chave limit 1)), body := '{}'::jsonb);
 ```
 
+E o convite da "Nova conversa" (aba Conversas), pelo mesmo SQL Editor:
+
+```sql
+select net.http_post(url := 'https://<ref>.supabase.co/functions/v1/whatsapp-enviar',
+  headers := jsonb_build_object('Authorization', 'Bearer <chave anon do projeto>', 'x-robo-chave', (select chave from robo_chave limit 1)),
+  body := '{"acao":"criar_convite"}'::jsonb, timeout_milliseconds := 30000);
+```
+
 A Meta aprova em minutos a 1 dia. Até lá, os robôs esperam e mandam quando for aprovado.
 
 ## Atualizar um cliente depois (versão nova do hub)

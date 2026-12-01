@@ -1,8 +1,9 @@
 // Conversas do WhatsApp do hub (número 94173-7345): lista, conversa, resposta e atalho para o orçamento.
-import { db, listar, obter } from '../db.js';
+import { db, listar, obter, salvar } from '../db.js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
 import { NOMES_ETAPA } from '../calc.js';
 import { esc, avisar, titulo, ICONE, abrirModal, fecharModal, confirmar } from '../ui.js';
+import { ir } from '../rotas.js';
 import { carregarCfg, salvarRespostas, salvarCampoCfg, RESPOSTAS_PADRAO } from './configuracoes.js';
 
 const JANELA_MS = 24 * 3600e3;
@@ -24,7 +25,7 @@ const diaTitulo = iso => {
   return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: d.getFullYear() === hoje.getFullYear() ? undefined : 'numeric' });
 };
 const formatar = t => esc(t).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
-const resumo = m => (m.direcao === 'enviada' ? (m.tipo === 'auto' ? 'Resposta automática: ' : m.tipo === 'ia' ? 'IA: ' : 'Você: ') : '') +
+const resumo = m => (m.direcao === 'enviada' ? (m.tipo === 'auto' ? 'Resposta automática: ' : m.tipo === 'ia' ? 'IA: ' : m.tipo === 'convite' ? 'Convite: ' : 'Você: ') : '') +
   String(m.texto || (m.tipo === 'text' ? '' : `(${m.tipo})`)).replace(/\*([^*\n]+)\*/g, '$1').replace(/\s+/g, ' ');
 const iniciais = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
 const avatar = n => `<span aria-hidden="true" class="conv-avatar">${esc(iniciais(n))}</span>`;
@@ -98,7 +99,10 @@ export function ouvirMensagens() {
 }
 
 // ---------- envio ----------
-async function enviar(clienteId, texto) {
+const enviar = (clienteId, texto) => chamar({ cliente_id: clienteId, texto });
+const enviarConvite = clienteId => chamar({ cliente_id: clienteId, acao: 'convite' });
+
+async function chamar(corpo) {
   const { data } = await db.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error('Sessão expirada. Entre de novo.');
@@ -107,12 +111,86 @@ async function enviar(clienteId, texto) {
     r = await fetch(`${SUPABASE_URL}/functions/v1/whatsapp-enviar`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cliente_id: clienteId, texto })
+      body: JSON.stringify(corpo)
     });
   } catch { throw new Error('Sem internet. A mensagem não foi enviada.'); }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.mensagem || d.erro || 'Não foi possível enviar');
-  return d.mensagem;
+  return corpo.acao && corpo.acao !== 'convite' ? d : d.mensagem;
+}
+
+// ---------- nova conversa (convite = modelo aprovado pela Meta) ----------
+const soDig = t => String(t || '').replace(/\D/g, '');
+const mesmoNumero = (a, b) => { const x = soDig(a).slice(-8), y = soDig(b).slice(-8); return x.length === 8 && x === y; };
+
+async function situacaoConvite() {
+  try { return await chamar({ acao: 'status_convite' }); } catch { return { modelo: null, texto: '' }; }
+}
+const avisoModelo = st => !st.modelo ? 'O modelo do convite ainda não foi criado na Meta.'
+  : st.modelo.status === 'APPROVED' ? ''
+  : st.modelo.status === 'REJECTED' ? 'A Meta recusou o modelo do convite.'
+  : 'O modelo do convite está esperando a aprovação da Meta (de minutos a 1 dia). Tente mais tarde.';
+
+// janela "mandar convite": confirma, envia e abre a conversa
+async function mandarConvite(cliente) {
+  const st = await situacaoConvite();
+  const prev = st.texto ? st.texto.replace('{{1}}', (cliente.nome || '').split(' ')[0] || 'tudo bem') : '';
+  const bloqueio = avisoModelo(st);
+  const caixa = abrirModal(`<div class="modal-topo"><h2>Convite para conversar</h2><button class="icone-btn" data-fechar aria-label="Fechar">${ICONE.fechar}</button></div>
+    <p class="sub">Para <b>${esc(cliente.nome)}</b> · ${esc(cliente.whatsapp || '')}</p>
+    ${prev ? `<div class="conv-bolha conv-eu" style="margin:12px 0;max-width:100%"><div>${formatar(prev)}</div></div>` : ''}
+    <p class="aviso info">O WhatsApp só deixa a empresa começar a conversa com um modelo aprovado, e a Meta cobra por ele. Quando o cliente responder, você conversa livre por 24 horas aqui no hub.</p>
+    ${bloqueio ? `<p class="aviso">${esc(bloqueio)}</p>` : ''}
+    <button class="btn btn-primario btn-bloco" id="cn-enviar" ${bloqueio ? 'disabled' : ''}>Enviar convite</button>`);
+  caixa.querySelector('#cn-enviar').addEventListener('click', async e => {
+    e.target.disabled = true; e.target.textContent = 'Enviando…';
+    try {
+      await enviarConvite(cliente.id);
+      fecharModal(); avisar('Convite enviado. Quando o cliente responder, a conversa aparece aqui.');
+      ir('conversa', cliente.id);
+    } catch (err) { avisar(err.message, 'erro'); e.target.disabled = false; e.target.textContent = 'Enviar convite'; }
+  });
+}
+
+// escolher um cliente cadastrado ou cadastrar um contato novo
+async function novaConversa() {
+  const clientes = (await listar('clientes')).filter(c => !c.arquivado && soDig(c.whatsapp).length >= 10)
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const caixa = abrirModal(`<div class="modal-topo"><h2>Nova conversa</h2><button class="icone-btn" data-fechar aria-label="Fechar">${ICONE.fechar}</button></div>
+    <label class="campo"><span>Buscar cliente cadastrado</span><input id="cn-busca" type="search" placeholder="Nome ou WhatsApp" autocomplete="off"></label>
+    <ul class="lista" id="cn-lista" style="max-height:38vh;overflow:auto"></ul>
+    <details class="cartao" id="cn-novo-box" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">+ Contato novo (ainda não cadastrado)</summary>
+      <form id="cn-novo" style="margin-top:10px">
+        <label class="campo"><span>Nome</span><input name="nome" autocomplete="off" required></label>
+        <label class="campo"><span>WhatsApp com DDD</span><input name="whatsapp" inputmode="tel" placeholder="(11) 90000-0000" autocomplete="off" required></label>
+        <button class="btn btn-primario btn-bloco" type="submit">Cadastrar e continuar</button>
+      </form></details>`);
+  const desenhar = () => {
+    const t = caixa.querySelector('#cn-busca').value.trim().toLowerCase(), td = soDig(t);
+    const vis = clientes.filter(c => !t || c.nome.toLowerCase().includes(t) || (td && soDig(c.whatsapp).includes(td))).slice(0, 60);
+    caixa.querySelector('#cn-lista').innerHTML = vis.length ? vis.map(c => `<li><button class="lista-item" data-c="${esc(c.id)}">${avatar(c.nome)}
+      <span class="meio"><span class="nome">${esc(c.nome)}</span><span class="det">${esc(c.whatsapp)}</span></span></button></li>`).join('')
+      : '<li><p class="vazio">Nenhum cliente com WhatsApp encontrado. Use "Contato novo".</p></li>';
+  };
+  desenhar();
+  caixa.querySelector('#cn-busca').addEventListener('input', desenhar);
+  caixa.querySelector('#cn-lista').addEventListener('click', e => {
+    const b = e.target.closest('[data-c]'); if (!b) return;
+    mandarConvite(clientes.find(c => c.id === b.dataset.c));
+  });
+  caixa.querySelector('#cn-novo').addEventListener('submit', async e => {
+    e.preventDefault();
+    const nome = e.target.nome.value.trim(), whatsapp = e.target.whatsapp.value.trim();
+    if (!nome) return avisar('Digite o nome', 'erro');
+    if (soDig(whatsapp).replace(/^55(?=\d{10,11}$)/, '').length < 10) return avisar('Digite o WhatsApp com DDD', 'erro');
+    const ja = (await listar('clientes')).find(c => !c.arquivado && mesmoNumero(c.whatsapp, whatsapp));
+    if (ja) { avisar(`Esse número já é de ${ja.nome}`); return mandarConvite(ja); }
+    try {
+      const reg = { id: crypto.randomUUID(), nome, whatsapp, observacoes: 'Cadastrado pela Nova conversa do hub' };
+      const novo = { ...reg, ...(await salvar('clientes', reg)) };
+      mandarConvite(novo);
+    } catch (err) { avisar(err.message, 'erro'); }
+  });
 }
 
 // ---------- lista ----------
@@ -144,12 +222,13 @@ export async function montarLista(el, _p, vivo) {
     if (alvo) alvo.innerHTML = html;
   };
   el.innerHTML = `
-    <div class="cabeca"><h2>Conversas</h2></div>
+    <div class="cabeca"><h2>Conversas</h2><button class="btn btn-primario" id="cv-nova">${ICONE.mais.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4"')}Nova conversa</button></div>
     <p class="sub">WhatsApp do hub: (11) 94173-7345. Toda mensagem nova vira orçamento automaticamente.</p>
     <label class="check cartao" style="padding:10px 14px"><input type="checkbox" id="cv-ia"> <span><b>IA responde com a loja fechada</b><br><span class="sub">Fora do horário (11h–20h, seg. a sáb.) ela atende sozinha e anota o pedido. Nunca passa preço.</span></span></label>
     <label class="campo"><span>Buscar por nome</span><input id="cv-busca" type="search" autocomplete="off"></label>
     <div id="cv-lista" class="conv-lista"><p class="vazio">Carregando…</p></div>`;
   el.querySelector('#cv-busca').addEventListener('input', desenhar);
+  el.querySelector('#cv-nova').addEventListener('click', () => novaConversa().catch(err => avisar(err.message, 'erro')));
   const chaveIA = el.querySelector('#cv-ia');
   carregarCfg().then(cfg => { chaveIA.checked = cfg.ia_auto !== false; });
   chaveIA.addEventListener('change', async () => {
@@ -179,7 +258,7 @@ export async function montarConversa(el, clienteId, vivo) {
     </div>
     <div id="cv-ficha"></div>
     <div id="cv-msgs" class="conv-msgs" aria-live="polite"><p class="vazio">Carregando…</p></div>
-    <p id="cv-janela" class="aviso" hidden></p>
+    <div id="cv-janela" class="aviso" hidden><span id="cv-janela-txt"></span> <button type="button" class="btn btn-peq" id="cv-convite" style="margin-top:8px">Mandar convite para conversar</button></div>
     <div class="conv-rapidas" id="cv-rapidas" aria-label="Respostas prontas"></div>
     <form id="cv-form" class="conv-form">
       <label class="sr" for="cv-texto">Mensagem</label>
@@ -246,7 +325,8 @@ export async function montarConversa(el, clienteId, vivo) {
       return `${sep}<div class="conv-bolha ${lado}${m._enviando ? ' conv-enviando' : ''}">
         ${m.tipo === 'auto' ? '<span class="conv-rotulo">Resposta automática</span>' : ''}
         ${m.tipo === 'ia' ? '<span class="conv-rotulo">Resposta da IA</span>' : ''}
-        ${!['text', 'auto', 'ia'].includes(m.tipo) && m.texto ? `<span class="conv-rotulo">${esc(m.tipo)}</span>` : ''}
+        ${m.tipo === 'convite' ? '<span class="conv-rotulo">Convite (modelo aprovado)</span>' : ''}
+        ${!['text', 'auto', 'ia', 'convite'].includes(m.tipo) && m.texto ? `<span class="conv-rotulo">${esc(m.tipo)}</span>` : ''}
         <div>${conteudo}</div><span class="conv-hora">${esc(new Date(m.criado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))} ${status}</span></div>`;
     }).join('') : '<p class="vazio">Nenhuma mensagem ainda.</p>';
     caixa.scrollTop = caixa.scrollHeight;
@@ -256,9 +336,9 @@ export async function montarConversa(el, clienteId, vivo) {
     const fora = !ultRec || Date.now() - new Date(ultRec.criado_em).getTime() > JANELA_MS;
     const aviso = el.querySelector('#cv-janela');
     aviso.hidden = !fora;
-    aviso.textContent = ultRec
-      ? 'Passaram 24 horas desde a última mensagem deste cliente. O WhatsApp só libera mensagem livre até 24h depois que o cliente fala; agora só os avisos automáticos (modelos aprovados) podem ser enviados.'
-      : 'Este cliente ainda não mandou mensagem para o WhatsApp do hub. Para falar com ele, use o WhatsApp da loja.';
+    aviso.querySelector('#cv-janela-txt').textContent = ultRec
+      ? 'Passaram 24 horas desde a última mensagem deste cliente. O WhatsApp só libera mensagem livre até 24h depois que o cliente fala. Mande o convite: quando ele responder, a conversa abre de novo.'
+      : 'Este cliente ainda não mandou mensagem para o WhatsApp do hub. Mande o convite: quando ele responder, vocês conversam aqui.';
   }
 
   async function carregar() {
@@ -273,6 +353,7 @@ export async function montarConversa(el, clienteId, vivo) {
     }
   }
 
+  el.querySelector('#cv-convite').addEventListener('click', () => mandarConvite(cliente));
   campo.addEventListener('input', () => { campo.style.height = 'auto'; campo.style.height = Math.min(campo.scrollHeight, 160) + 'px'; });
   campo.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && matchMedia('(min-width: 900px)').matches) { e.preventDefault(); el.querySelector('#cv-form').requestSubmit(); }
