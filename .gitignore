@@ -9,3 +9,4 @@ clientes/*
 supabase/.temp/
 supabase/.env*
 !clientes/teste-local.json
+deno.lock
